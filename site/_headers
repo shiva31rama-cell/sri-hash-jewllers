@@ -1,0 +1,10 @@
+/*
+  Cache static assets aggressively on Cloudflare Pages.
+*/
+/assets/*
+  Cache-Control: public, max-age=2592000, immutable
+
+/*
+  Basic hardening. Keep CSP permissive enough for the static demo;
+  tighten further after final third-party integrations are chosen.
+*/
