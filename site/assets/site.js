@@ -273,7 +273,7 @@ function submitPublicGoldEstimate(event) {
   try {
     const calculation = window.SriHashGoldMath.calculateEstimate({
       weight: $("#public-gold-weight").value,
-      touch: $("#public-gold-touch").value,
+      touch: $("#public-gold-touch").value === "custom" ? $("#public-custom-touch").value : $("#public-gold-touch").value,
       rate: $("#public-gold-rate").value,
       makingPerGram: $("#public-making-charge").value,
       wastagePercent: $("#public-wastage").value
@@ -314,7 +314,8 @@ async function init() {
   setupNavigation();
   setMinBookingDate();
   $("#public-gold-form")?.addEventListener("submit", submitPublicGoldEstimate);
-  ["#public-gold-weight","#public-gold-touch","#public-gold-rate","#public-making-charge","#public-wastage"].forEach(selector => {
+  $("#public-gold-touch")?.addEventListener("change", () => { const custom=$("#public-custom-touch-wrap"); if(custom) custom.style.display=$("#public-gold-touch").value==="custom"?"grid":"none"; });
+  ["#public-gold-weight","#public-gold-touch","#public-custom-touch","#public-gold-rate","#public-making-charge","#public-wastage"].forEach(selector => {
     $(selector)?.addEventListener("input", () => {
       if ($("#public-gold-result")?.classList.contains("calculated")) {
         const form = $("#public-gold-form");
