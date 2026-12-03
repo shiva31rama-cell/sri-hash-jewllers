@@ -146,7 +146,8 @@ function calculateGoldBill(input, settings) {
   const netGoldWeight=roundMoney(grossWeight-nonGoldWeight);
   const purityMode=clean(input.purityMode||"touch",20);
   const purityValue=positiveNumber(input.purityValue,"purity",1000);
-  let fineness=purityMode==="touch"?purityValue*10:purityMode==="karat"?purityValue/24*999:purityValue;
+  const karatGrades={14:585,18:750,20:833,22:916,23:958,24:999};
+  let fineness=purityMode==="touch"?purityValue*10:purityMode==="karat"?(karatGrades[purityValue]||purityValue/24*999):purityValue;
   if(fineness<=0 || fineness>1000) throw new Error("Purity must be above 0 and no more than 1000 parts per thousand.");
   const rateBasis=clean(input.rateBasis||"24k999",30);
   if(!["24k999","selected_purity"].includes(rateBasis)) throw new Error("Choose a supported gold rate basis.");
@@ -188,7 +189,9 @@ function calculateGoldBill(input, settings) {
     gstAmount=roundMoney(taxableValue*gstRate/100);
   }
   const grandTotal=roundMoney(taxableValue+gstAmount);
-  const purityLabel=clean(input.purityLabel||"",60) || (purityMode==="touch"?purityValue+" Touch":purityMode==="karat"?purityValue+"K":"Custom fineness");
+  const gradeLabels={585:"14K (585)",750:"18K (750)",833:"20K (833)",916:"22K (916)",958:"23K (958)",995:"24KS (995)",999:"24KF (999)"};
+  if(input.huid && !/^[A-Z0-9]{6}$/.test(String(input.huid).toUpperCase())) throw new Error("HUID must contain exactly six letters or numbers.");
+  const purityLabel=clean(input.purityLabel||"",60) || gradeLabels[Math.round(fineness)] || (purityMode==="touch"?purityValue+" Touch ("+Math.round(fineness)+" fineness)":purityMode==="karat"?purityValue+"K":"Custom fineness "+Math.round(fineness));
   return {
     customerName:clean(input.customerName,120),customerPhone:clean(input.customerPhone,20),
     itemName:clean(input.itemName||"Gold jewellery",160),huid:clean(input.huid,20),
