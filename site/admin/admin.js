@@ -207,6 +207,7 @@ function bind() {
   $("#settingsForm").addEventListener("submit",saveSettings);
   $("#exportBookings").addEventListener("click",()=>csvDownload("sri-hash-bookings.csv",[["Reference","Customer","Phone","Email","Service","Preferred date","Preferred time","Status","Customer notes","Owner note","Created"],...data.bookings.map(b=>[b.booking_code,b.customer_name,b.phone,b.email,b.service_name,b.preferred_date,b.preferred_time,b.status,b.notes,b.owner_note,b.created_at])]));
   $("#runReport").addEventListener("click",runAnalytics);$("#refreshAnalytics").addEventListener("click",runAnalytics);
+  $("#syncGoogleReviews").addEventListener("click",()=>{googleReviewsLoaded=false;loadGoogleReviews();});
   $("#mobileNav").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $("#logoutButton").addEventListener("click",async()=>{try{await api("admin/logout",{method:"POST",body:"{}"});}catch{}location.reload();});
 }
