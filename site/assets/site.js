@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const state = { profile: null, products: [], services: [], locations: [], category: "All", search: "" };
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], category: "All", search: "" };
 const visitorKey = (() => {
   const key = "shj_visitor_v1";
   try {
@@ -61,8 +61,6 @@ function applyProfile(profile) {
   $("#top-location").textContent = profile.address || "Bhimavaram, Andhra Pradesh";
   $("#top-hours").textContent = profile.hours || "Personal service · By appointment";
   $("#hero-description").textContent = profile.description || "";
-  $("#visit-address").textContent = profile.address || "Contact us for location details";
-  $("#visit-hours").textContent = profile.hours || "";
   $("#footer-address").textContent = profile.address || "";
   const primary = phoneForLink(profile.primaryPhone);
   $("#visit-phone").textContent = formatPhone(profile.primaryPhone);
@@ -70,18 +68,19 @@ function applyProfile(profile) {
   $("#email-link").href = profile.email ? `mailto:${profile.email}` : "#";
   $("#visit-email").textContent = profile.email || "Email details to be updated";
   $("#whatsapp-link").href = profile.whatsappNumber ? `https://wa.me/${phoneForLink(profile.whatsappNumber)}` : "#";
-  if (profile.mapUrl) {
-    $("#map-link").href = profile.mapUrl;
-    $("#map-link").hidden = false;
-  } else {
-    $("#map-link").hidden = true;
-  }
   const review = $("#google-review-link");
+  review.addEventListener("click", event => {
+    if (!profile.googleReviewUrl) {
+      event.preventDefault();
+      showToast("The Google review link has not been added by the owner yet.");
+      return;
+    }
+    track("google_review_click", "/#google-reviews");
+  });
   if (profile.googleReviewUrl) {
     review.href = profile.googleReviewUrl;
     review.textContent = "Write a Google review ↗";
     review.setAttribute("aria-disabled", "false");
-    review.addEventListener("click", () => track("google_review_click", "/#google-reviews"), { once: false });
     review.classList.remove("button-light");
   }
   if (profile.gstinPublic && profile.gstin) {
@@ -137,16 +136,31 @@ function renderServices() {
   `).join("") : '<p class="empty-state">Services will be updated soon. Contact us to discuss your requirements.</p>';
   $("#booking-service").innerHTML = '<option value="">Choose a service</option>' + state.services.map(service => `<option value="${escapeHtml(service.id)}">${escapeHtml(service.title)}</option>`).join("");
 }
+function renderGallery() {
+  const section = $("#gallery");
+  const host = $("#gallery-grid");
+  if (!section || !host) return;
+  section.hidden = !state.gallery.length;
+  host.innerHTML = state.gallery.map(item => {
+    const media = item.contentType?.startsWith("video/")
+      ? `<video src="${escapeHtml(item.url)}" controls playsinline preload="metadata" aria-label="${escapeHtml(item.title || "SRI HASH gallery video")}"></video>`
+      : `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title || "SRI HASH Jewellers gallery image")}" loading="lazy">`;
+    return `<article class="gallery-item"><div class="gallery-media">${media}</div><div class="gallery-caption"><h3>${escapeHtml(item.title || "From SRI HASH Jewellers")}</h3><p>${escapeHtml(item.caption || "")}</p></div></article>`;
+  }).join("");
+}
 function renderLocations() {
-  if (!state.locations.length) return;
+  const host = $("#location-grid");
+  if (!host) return;
+  host.innerHTML = state.locations.length ? state.locations.map((location, index) => `
+    <article class="location-card">
+      <span class="visit-label">LOCATION 0${index + 1}</span>
+      <h3>${escapeHtml(location.title)}</h3>
+      <p>${escapeHtml(location.address || "Contact us for address details")}<br>${escapeHtml(location.hours || "")}${location.phone ? `<br>${escapeHtml(location.phone)}` : ""}</p>
+      ${location.mapUrl ? `<a class="text-link" href="${escapeHtml(location.mapUrl)}" target="_blank" rel="noopener noreferrer">Open directions <span aria-hidden="true">↗</span></a>` : ""}
+    </article>
+  `).join("") : '<div class="empty-state">Location details will be updated by the business team.</div>';
   const main = state.locations[0];
-  if (!state.profile.address && main.address) $("#visit-address").textContent = main.address;
-  if (main.mapUrl) {
-    $("#map-link").href = main.mapUrl;
-    $("#map-link").hidden = false;
-  }
-  if (main.phone && !state.profile.primaryPhone) $("#visit-phone").textContent = main.phone;
-  if (main.hours) $("#visit-hours").textContent = main.hours;
+  if (main?.phone && !state.profile?.primaryPhone) $("#visit-phone").textContent = main.phone;
 }
 function setMinBookingDate() {
   const date = $("#booking-date");
@@ -227,17 +241,19 @@ async function init() {
   $("#feedback-form").addEventListener("submit", submitFeedback);
   track("page_view", location.pathname);
   try {
-    const [profile, products, services, locations] = await Promise.all([
-      api("public/profile"), api("public/products"), api("public/services"), api("public/locations")
+    const [profile, products, services, locations, gallery] = await Promise.all([
+      api("public/profile"), api("public/products"), api("public/services"), api("public/locations"), api("public/gallery")
     ]);
     applyProfile(profile.profile);
     state.products = products.products || [];
     state.services = services.services || [];
     state.locations = locations.locations || [];
+    state.gallery = gallery.gallery || [];
     renderCategories();
     renderProducts();
     renderServices();
     renderLocations();
+    renderGallery();
   } catch (error) {
     $("#product-grid").innerHTML = '<div class="empty-state">The collection is temporarily unavailable. Please contact the team directly.</div>';
     $("#service-grid").innerHTML = '<p class="empty-state">Services could not be loaded. Please contact the team.</p>';

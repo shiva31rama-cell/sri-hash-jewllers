@@ -54,7 +54,7 @@ function publicProfile(profile) {
 function cleanProduct(row) {
   return {
     id: row.id, name: row.name, category: row.category, description: row.description,
-    imageUrl: row.media_id ? `/api/media/${encodeURIComponent(row.media_id)}` : null,
+    imageUrl: row.media_id ? `/api/media/${encodeURIComponent(row.media_id)}` : null, imageId: row.image_id || null,
     sortOrder: row.sort_order, published: Boolean(row.published), createdAt: row.created_at, updatedAt: row.updated_at
   };
 }
@@ -81,11 +81,11 @@ function validateText(value, max, label, required = false) {
   if (required && !v) throw new Error(`${label} is required.`);
   return v;
 }
-function makePublicImageResponse(object, contentType) {
+function makePublicImageResponse(object, contentType, isPrivate = false) {
   return new Response(object.body, {
     headers: {
       "content-type": contentType || object.httpMetadata?.contentType || "application/octet-stream",
-      "cache-control": "public, max-age=86400, stale-while-revalidate=604800",
+      "cache-control": isPrivate ? "private, no-store" : "public, max-age=86400, stale-while-revalidate=604800",
       "x-content-type-options": "nosniff"
     }
   });
@@ -151,8 +151,8 @@ async function deleteMedia(env, mediaId) {
   const media = await env.DB.prepare("SELECT id, object_key FROM media WHERE id=?").bind(mediaId).first();
   if (!media) return false;
   const usage = await env.DB.prepare(
-    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) AS n"
-  ).bind(mediaId, mediaId).first();
+    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) AS n"
+  ).bind(mediaId, mediaId, mediaId).first();
   if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove that reference first.");
   await env.MEDIA?.delete(media.object_key);
   await env.DB.prepare("DELETE FROM media WHERE id=?").bind(mediaId).run();
@@ -172,12 +172,12 @@ async function handleRequest({ request, env }) {
     const media = await env.DB.prepare("SELECT * FROM media WHERE id=?").bind(id).first();
     if (!media) return fail("File not found.", 404, "NOT_FOUND");
     if (media.visibility !== "public") {
-      const session = await readSession(request, env.SESSION_SECRET).catch(() => null);
-      if (!session) return fail("You do not have access to this file.", 401, "UNAUTHENTICATED");
+      const auth = await getAdmin(request, env);
+      if (auth.response) return auth.response;
     }
     const object = await env.MEDIA?.get(media.object_key);
     if (!object) return fail("File is missing from storage.", 404, "NOT_FOUND");
-    return makePublicImageResponse(object, media.content_type);
+    return makePublicImageResponse(object, media.content_type, media.visibility !== "public");
   }
 
   if (path === "health" && method === "GET") {
@@ -208,6 +208,13 @@ async function handleRequest({ request, env }) {
   if (path === "public/locations" && method === "GET") {
     const data = await rows(env.DB.prepare("SELECT * FROM locations WHERE published=1 ORDER BY sort_order ASC, title ASC"));
     return json({ locations: data.map(cleanLocation) }, 200, { "cache-control": "public, max-age=60" });
+  }
+
+  if (path === "public/gallery" && method === "GET") {
+    const data = await rows(env.DB.prepare(
+      "SELECT g.id,g.title,g.caption,g.sort_order,m.id AS media_id,m.content_type FROM gallery_items g JOIN media m ON m.id=g.media_id WHERE g.published=1 AND m.visibility='public' ORDER BY g.sort_order ASC,g.created_at DESC LIMIT 30"
+    ));
+    return json({ gallery: data.map(item => ({ id:item.id,title:item.title,caption:item.caption,contentType:item.content_type,url:`/api/media/${item.media_id}` })) }, 200, { "cache-control":"public, max-age=60" });
   }
 
   if (path === "analytics" && method === "POST") {
@@ -515,6 +522,33 @@ async function handleRequest({ request, env }) {
     if (path === "admin/media" && method === "GET") {
       const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,visibility,created_at FROM media ORDER BY created_at DESC LIMIT 200"));
       return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}` })) });
+    }
+    if (path === "admin/gallery" && method === "GET") {
+      const data = await rows(env.DB.prepare("SELECT g.*,m.file_name,m.content_type,m.id AS media_id FROM gallery_items g JOIN media m ON m.id=g.media_id ORDER BY g.sort_order,g.created_at DESC"));
+      return json({ gallery: data.map(item => ({id:item.id,mediaId:item.media_id,title:item.title,caption:item.caption,sortOrder:item.sort_order,published:Boolean(item.published),fileName:item.file_name,contentType:item.content_type,url:`/api/media/${item.media_id}`})) });
+    }
+    if (path === "admin/gallery" && method === "POST") {
+      const data = await readJson(request,8_000);
+      const mediaId = validateText(data.mediaId,80,"Media file",true);
+      const media = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public'").bind(mediaId).first();
+      if (!media) return jsonBodyError("Choose a public file from the media library.");
+      const id = newId("gal"), now = nowIso();
+      await env.DB.prepare("INSERT INTO gallery_items(id,media_id,title,caption,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(id,mediaId,text(data.title,120),text(data.caption,500),Number(data.sortOrder)||0,data.published===false?0:1,now,now).run();
+      return json({ok:true,id},201);
+    }
+    if (path.startsWith("admin/gallery/") && method === "PUT") {
+      const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request,8_000);
+      const mediaId = validateText(data.mediaId,80,"Media file",true);
+      const media = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public'").bind(mediaId).first();
+      if (!media) return jsonBodyError("Choose a public file from the media library.");
+      await env.DB.prepare("UPDATE gallery_items SET media_id=?,title=?,caption=?,sort_order=?,published=?,updated_at=? WHERE id=?")
+        .bind(mediaId,text(data.title,120),text(data.caption,500),Number(data.sortOrder)||0,data.published===false?0:1,nowIso(),id).run();
+      return json({ok:true});
+    }
+    if (path.startsWith("admin/gallery/") && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM gallery_items WHERE id=?").bind(decodeURIComponent(path.split("/")[2] || "")).run();
+      return json({ok:true});
     }
     if (path === "admin/media" && method === "POST") {
       const { files } = await parseUpload(request);
