@@ -72,6 +72,17 @@ test("registered intra-state tax splits 3 percent into CGST and SGST", () => {
   assert.equal(bill.gstAmount, 2765.75);
 });
 
+test("supplier GSTIN state prefix must match the registered state code", () => {
+  const profile = {
+    gstRegistered: true,
+    gstin: "29ABCDE1234F1Z5",
+    registeredBusinessName: "Sri Hash Jewellers",
+    registeredAddress: "10 Test Street",
+    businessState: "Karnataka",
+    businessStateCode: "37"
+  };
+  assert.throws(() => calculateGoldBill({...base, gstEnabled: true, customerName:"Test Customer", hsnCode:"7113", placeOfSupply:"Karnataka", placeOfSupplyCode:"37"}, profile), /supplier GSTIN prefix must match/);
+});
 test("registered inter-state tax is shown as IGST", () => {
   const profile = {
     gstRegistered: true,
