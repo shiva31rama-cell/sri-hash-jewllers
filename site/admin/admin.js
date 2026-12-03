@@ -437,7 +437,7 @@ function renderAnalytics() {
     ${pageHeader("SITE PERFORMANCE","Website reports","A practical summary of browsing activity, popular catalogue items and customer actions.")}
     <div class="notice">Reports are collected by this website. Visitor totals are anonymous estimates based on browser session identifiers. They are not Google Analytics, and they do not identify individual people.</div>
     <section class="panel"><div class="panel-head"><h2>Daily website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list" id="daily-bars"><div class="blank-state">Loading report…</div></div></div></section>
-    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product enquiry clicks</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Views</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
+    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product enquiry clicks</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Enquiry clicks</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
     <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Customer actions</h2></div><div class="panel-body"><div class="bar-list" id="event-bars"></div></div></section>`;
 }
 async function refreshAnalytics() {
