@@ -801,6 +801,7 @@ async function handleRequest({ request, env }) {
         businessState: calculated.gstEnabled ? profile.businessState : "",
         businessStateCode: calculated.gstEnabled ? profile.businessStateCode : "",
         imageMediaId: imageMediaIds[0] || null,
+        templateId: /^[a-z]{3,16}$/.test(String(input.billTemplate||"classic")) ? String(input.billTemplate||"classic") : "classic",
         imageMediaIds,
         imageUrls: imageMediaIds.map(id => "/api/media/" + id),
         imageUrl: imageMediaIds[0] ? "/api/media/" + imageMediaIds[0] : "",
