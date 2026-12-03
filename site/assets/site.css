@@ -74,3 +74,15 @@
 .privacy-settings{border:0;background:none;color:#c7a46e;font-size:9px;cursor:pointer}
 @media(max-width:900px){.gold-estimator-layout{grid-template-columns:1fr}.gold-estimate-result{min-height:300px}.quality-cards{grid-template-columns:1fr 1fr}.quality-card:nth-child(2){border-right:0}.quality-card:nth-child(n+3){border-top:1px solid var(--line)}}
 @media(max-width:740px){.gold-estimator-form{padding:21px 17px}.gold-fields{grid-template-columns:1fr}.gold-estimate-result{padding:23px 18px;min-height:0}.quality-cards{grid-template-columns:1fr}.quality-card{min-height:0;border-right:0;border-top:1px solid var(--line)}.quality-card:first-child{border-top:0}.analytics-consent{align-items:stretch;flex-direction:column;gap:12px;padding:14px}.analytics-consent-actions{display:grid;grid-template-columns:1fr 1fr}.analytics-consent-actions button{padding:0 8px}}
+
+/* BIS standard reference cards */
+.standards-reference{margin-top:28px;padding:24px;background:#f7f3ed;border:1px solid var(--line)}
+.standards-reference-heading h3{font:500 25px var(--serif);margin:0 0 7px}
+.standards-reference-heading p{font-size:10px;color:var(--muted);margin:0 0 17px}
+.standards-reference-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.standards-reference-grid article{display:flex;flex-direction:column;gap:9px;background:#fffdfa;border:1px solid #e5ddd3;padding:15px;min-width:0}
+.standards-reference-grid strong{font:500 17px var(--serif);color:#825e35}
+.standards-reference-grid span{font-size:9px;line-height:1.7;color:var(--muted);flex:1}
+.standards-reference-grid a{font-size:8px;font-weight:700;color:#906b40}
+@media(max-width:900px){.standards-reference-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.standards-reference{padding:17px 13px}.standards-reference-grid{grid-template-columns:1fr}}
