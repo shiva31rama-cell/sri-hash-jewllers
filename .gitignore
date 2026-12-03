@@ -1,0 +1,15 @@
+# Secrets and local Cloudflare configuration
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# Tooling output
+.wrangler/
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log

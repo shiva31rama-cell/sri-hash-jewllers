@@ -109,6 +109,10 @@ Connect this GitHub repository to a Cloudflare Pages project.
 
 The active implementation branch is `feat/sri-hash-business-platform`. It is intentionally separate from `main`; test the preview deployment before promoting it to production.
 
+## Automated validation
+
+The GitHub Actions workflow at `.github/workflows/validate.yml` checks JavaScript syntax and applies all SQL migrations to a temporary SQLite database on pushes to `main` or `feat/**` branches and pull requests targeting `main`.
+
 ## Local development
 
 1. Install a current Node.js LTS release.
