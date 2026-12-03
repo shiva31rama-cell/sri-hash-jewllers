@@ -47,6 +47,8 @@ function applySettings(settings) {
   setText("#contactArea",s.shopAddress || s.serviceArea);
   setText("#contactHours",s.openingHours);
   setText("#footerTagline",s.tagline || "Jewellery that feels like yours.");
+  const publicRate=$("#publicGoldRate");
+  if(publicRate && s.publicGoldEstimatorEnabled && Number(s.goldRate24k999)>0) {publicRate.value=String(s.goldRate24k999);$("#publicRateNote").textContent="Reference 24K (999) rate published by SRI HASH. Last updated: "+(s.goldRateUpdatedAt||"date not provided")+". Verify the rate before making a purchase.";}
   setText("#year",String(new Date().getFullYear()));
   const alternatePhone=phoneDigits(s.alternatePhone);
   const alternateWrap=$("#alternatePhoneWrap");
@@ -192,6 +194,36 @@ async function handleFeedback(event) {
   } catch(error) { message.className="form-message error"; message.textContent=error.message; }
   finally { button.disabled=false; button.innerHTML='Submit feedback <span>↗</span>'; }
 }
+function calculatePublicGold(event) {
+  event?.preventDefault();
+  const result=$("#publicGoldResult");
+  try {
+    const calculation=window.GoldMath.calculateEstimate({
+      weight:$("#publicGoldWeight").value,
+      touch:$("#publicGoldTouch").value,
+      rate:$("#publicGoldRate").value,
+      makingPerGram:$("#publicMakingPerGram").value,
+      wastagePercent:$("#publicWastage").value,
+      gstRegistered:Boolean(state.settings.gstRegistered)
+    });
+    const rupees=value=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(value);
+    $("#publicEstimateTotal").textContent=rupees(calculation.total);
+    $("#publicFineContent").textContent=calculation.fineGoldContent.toFixed(3)+" g";
+    $("#publicBaseValue").textContent=rupees(calculation.baseGoldValue);
+    $("#publicWastageValue").textContent=rupees(calculation.wastageValue);
+    $("#publicMakingValue").textContent=rupees(calculation.makingValue);
+    $("#publicGstRow").hidden=!calculation.gstRate;
+    $("#publicGstValue").textContent=rupees(calculation.gstAmount);
+    $("#publicTotalValue").textContent=rupees(calculation.total);
+    $("#publicRateUpdated").textContent=state.settings.publicGoldEstimatorEnabled?"Reference rate published by SRI HASH. Last update: "+(state.settings.goldRateUpdatedAt||"not recorded")+".":"You entered the reference rate; it has not been independently verified by SRI HASH.";
+    result.classList.add("calculated");
+    postTrack("gold_estimate");
+  } catch(error) {
+    $("#publicEstimateTotal").textContent="Check inputs";
+    $("#publicRateUpdated").textContent=error.message;
+    result.classList.remove("calculated");
+  }
+}
 function initAnalyticsConsent() {
   const banner=$("#analyticsConsent");
   const preference=(()=>{try{return localStorage.getItem("shj_analytics_consent");}catch{return "no-storage";}})();
@@ -215,6 +247,8 @@ function initInteractions() {
   menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));});
   $$("#mainNav a").forEach(link=>link.addEventListener("click",()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false");}));
   $("#bookingForm").addEventListener("submit",handleBooking);
+  $("#publicGoldForm").addEventListener("submit",calculatePublicGold);
+  ["#publicGoldWeight","#publicGoldTouch","#publicGoldRate","#publicMakingPerGram","#publicWastage"].forEach(selector=>$(selector).addEventListener("input",()=>calculatePublicGold()));
   $("#bookingDate").min=localToday();
   $("#feedbackForm").addEventListener("submit",handleFeedback);
   $("#openFeedback").addEventListener("click",()=>{$("#feedbackPanel").hidden=false;$("#feedbackPanel").scrollIntoView({behavior:"smooth",block:"start"});});
