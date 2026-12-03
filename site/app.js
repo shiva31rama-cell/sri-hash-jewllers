@@ -198,7 +198,7 @@ function initAnalyticsConsent() {
   banner.hidden=preference==="yes"||preference==="no";
   $("#acceptAnalytics").addEventListener("click",()=>{
     try{localStorage.setItem("shj_analytics_consent","yes");localStorage.setItem("shj_visitor_id",crypto.randomUUID());}catch{}
-    banner.hidden=true;postTrack("page_view",location.pathname);showToast("Anonymous visitor counting enabled.");
+    banner.hidden=true;postTrack("visitor_consent",location.pathname);showToast("Anonymous browser counting enabled.");
   });
   $("#declineAnalytics").addEventListener("click",()=>{
     try{localStorage.setItem("shj_analytics_consent","no");localStorage.removeItem("shj_visitor_id");}catch{}
