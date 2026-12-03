@@ -26,11 +26,10 @@ function showToast(message) {
 async function postTrack(event,target="") {
   let visitorId="";
   try {
-    if(localStorage.getItem("shj_analytics_consent")==="yes") {
-      visitorId=localStorage.getItem("shj_visitor_id")||crypto.randomUUID();
-      localStorage.setItem("shj_visitor_id",visitorId);
-    }
-  } catch {}
+    if(localStorage.getItem("shj_analytics_consent")!=="yes") return;
+    visitorId=localStorage.getItem("shj_visitor_id")||crypto.randomUUID();
+    localStorage.setItem("shj_visitor_id",visitorId);
+  } catch { return; }
   try { await fetch("/api/track",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({event,target,visitorId})}); } catch {}
 }
 function setText(selector,value) { const el=$(selector); if(el && value) el.textContent=value; }
