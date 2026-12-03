@@ -747,12 +747,15 @@ async function handleRequest({ request, env }) {
       });
     }
     if (path === "admin/gold-bill-photo" && method === "POST") {
-      const parsed = await parseUpload(request, 8 * 1024 * 1024);
-      if (parsed.files.length !== 1) return jsonBodyError("Choose exactly one jewellery photo.");
-      const file = parsed.files[0];
-      if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) return jsonBodyError("Gold bill photos must be JPG, PNG, WEBP or AVIF images.");
-      const media = await storeMedia(env, file, "private");
-      return json({ok:true, mediaId:media.id, fileName:media.file_name, url:media.url}, 201);
+      const parsed = await parseUpload(request, 48 * 1024 * 1024);
+      if (!parsed.files.length) return jsonBodyError("Choose at least one jewellery photo.");
+      if (parsed.files.length > 6) return jsonBodyError("A bill can contain up to six item photos.");
+      const stored = [];
+      for (const file of parsed.files) {
+        if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) return jsonBodyError("Gold bill photos must be JPG, PNG, WEBP or AVIF images.");
+        stored.push(await storeMedia(env, file, "private"));
+      }
+      return json({ok:true, media:stored.map(media=>({mediaId:media.id,fileName:media.fileName,url:media.url}))}, 201);
     }
 
     if (path === "admin/gold-bills" && method === "GET") {
@@ -775,9 +778,13 @@ async function handleRequest({ request, env }) {
       if (!nextNumber || nextNumber > 99999) throw new Error("The financial-year bill series reached its five-digit limit. Contact the system administrator.");
       const billNumber = series + "/" + fy.label + "/" + String(nextNumber).padStart(5,"0");
       const billId = newId("bill");
-      if (calculated.imageMediaId) {
-        const photo = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='private'").bind(calculated.imageMediaId).first();
-        if (!photo) return jsonBodyError("Choose a private bill photo uploaded through the Gold Desk.");
+      const requestedImageIds = Array.isArray(input.imageMediaIds) ? input.imageMediaIds.slice(0, 6).map(id => text(id, 80)).filter(Boolean) : [];
+      if (input.imageMediaIds && (!Array.isArray(input.imageMediaIds) || input.imageMediaIds.length > 6)) return jsonBodyError("A bill can contain up to six item photos.");
+      const imageMediaIds = [...new Set([...(calculated.imageMediaId ? [calculated.imageMediaId] : []), ...requestedImageIds])].slice(0, 6);
+      if (imageMediaIds.length) {
+        const placeholders = imageMediaIds.map(() => "?").join(",");
+        const photos = await rows(env.DB.prepare("SELECT id FROM media WHERE visibility='private' AND id IN ("+placeholders+")").bind(...imageMediaIds));
+        if (photos.length !== imageMediaIds.length) return jsonBodyError("One or more bill photos are missing or are not private owner uploads.");
       }
       const created = nowIso();
       const snapshot = {
@@ -793,7 +800,10 @@ async function handleRequest({ request, env }) {
         businessGSTIN: calculated.gstEnabled ? profile.gstin : "",
         businessState: calculated.gstEnabled ? profile.businessState : "",
         businessStateCode: calculated.gstEnabled ? profile.businessStateCode : "",
-        imageUrl: calculated.imageMediaId ? "/api/media/" + calculated.imageMediaId : "",
+        imageMediaId: imageMediaIds[0] || null,
+        imageMediaIds,
+        imageUrls: imageMediaIds.map(id => "/api/media/" + id),
+        imageUrl: imageMediaIds[0] ? "/api/media/" + imageMediaIds[0] : "",
         createdAt: created,
         disclaimer: calculated.gstEnabled
           ? "Tax invoice data prepared from the business registration details configured by the owner. Confirm applicable HSN, invoice particulars and tax treatment with the business tax adviser before issue."
@@ -805,8 +815,12 @@ async function handleRequest({ request, env }) {
         billId,billNumber,billType,"issued",calculated.customerName,calculated.customerPhone,
         calculated.itemName,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,
         calculated.rateBasis,calculated.ratePerGram,calculated.baseGoldValue,calculated.taxableValue,
-        calculated.gstAmount,calculated.grandTotal,calculated.imageMediaId || null,JSON.stringify(snapshot),created
+        calculated.gstAmount,calculated.grandTotal,imageMediaIds[0] || null,JSON.stringify(snapshot),created
       ).run();
+      for (let index=0; index<imageMediaIds.length; index++) {
+        await env.DB.prepare("INSERT INTO gold_bill_media(bill_id,media_id,sort_order) VALUES(?,?,?)")
+          .bind(billId,imageMediaIds[index],index).run();
+      }
       return json({ok:true,bill:snapshot},201);
     }
     if (path.startsWith("admin/gold-bills/") && method === "GET") {
