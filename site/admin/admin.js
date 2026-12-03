@@ -1,0 +1,198 @@
+const $ = (selector,root=document)=>root.querySelector(selector);
+const $$ = (selector,root=document)=>[...root.querySelectorAll(selector)];
+let data={settings:{},products:[],services:[],locations:[],bookings:[],feedback:[]};
+let currentTab="overview";
+function esc(value=""){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toast(message){const el=$("#adminToast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600);}
+async function api(path,options={}) {
+  const response=await fetch("/api/"+path,{credentials:"same-origin",...options,headers:{...(options.body instanceof FormData?{}:{"content-type":"application/json"}),...(options.headers||{})}});
+  const result=await response.json().catch(()=>({error:"Unexpected server response."}));
+  if(!response.ok) throw new Error(result.error||"Request failed.");
+  return result;
+}
+function setTab(tab) {
+  currentTab=tab;
+  $$(".tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id==="tab-"+tab));
+  $$(".side-link").forEach(button=>button.classList.toggle("active",button.dataset.tab===tab));
+  $("#pageTitle").textContent=tab==="analytics"?"Reports":tab==="settings"?"Business settings":tab==="feedback"?"Feedback & reviews":tab.charAt(0).toUpperCase()+tab.slice(1);
+  $("#sidebar").classList.remove("open");
+}
+function formDataObject(form){return Object.fromEntries(new FormData(form).entries());}
+function csvDownload(name,rows) {
+  const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const csv=rows.map(row=>row.map(quote).join(",")).join("\r\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob); const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+}
+function formatDate(value){if(!value)return "—";const d=new Date(value.includes("T")?value:value+"T00:00:00");return Number.isNaN(d.getTime())?value:d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});}
+function safePhone(value){return String(value||"").replace(/\D/g,"");}
+async function loadData() {
+  const result=await api("admin/data");
+  data=result;
+  renderOverview();renderProducts();renderServices();renderLocations();renderBookings();renderFeedback();populateSettings();
+  $("#bookingBadge").style.display=data.bookings.some(b=>b.status==="pending")?"block":"none";
+  $("#feedbackBadge").style.display=data.feedback.some(f=>f.status==="pending")?"block":"none";
+}
+function renderOverview() {
+  api("admin/overview").then(summary=>{
+    $("#statGrid").innerHTML=[
+      ["Website page views",summary.pageViews,"Aggregate views recorded"],
+      ["Catalogue items",summary.products,"All saved catalogue entries"],
+      ["Booking requests",summary.bookings,"All submitted requests"],
+      ["Awaiting attention",summary.openBookings+summary.pendingFeedback,"Open bookings + feedback"]
+    ].map(([title,value,note])=>`<article class="stat-card"><span>${esc(title)}</span><strong>${Number(value)||0}</strong><small>${esc(note)}</small></article>`).join("");
+    $("#recentBookings").innerHTML=summary.recentBookings.length?summary.recentBookings.map(b=>`<div class="list-row"><div><strong>${esc(b.customer_name)} · ${esc(b.service_name)}</strong><small>${esc(b.booking_code)} · ${formatDate(b.preferred_date)}</small></div><span class="status-pill ${esc(b.status)}">${esc(b.status.replaceAll("_"," "))}</span></div>`).join(""):'<div class="empty-state">No booking requests yet.</div>';
+    const names=new Map(data.products.map(p=>[p.id,p.name]));
+    $("#topProducts").innerHTML=summary.topProducts.length?summary.topProducts.map(p=>`<div class="list-row"><div><strong>${esc(names.get(p.product_id)||"Removed catalogue item")}</strong><small>Product detail views</small></div><span class="row-value">${Number(p.views)||0} views</span></div>`).join(""):'<div class="empty-state">Product views will appear after customers visit catalogue items.</div>';
+  }).catch(()=>$("#statGrid").innerHTML='<div class="empty-state">Could not load overview metrics.</div>');
+}
+function openEditor(id){const panel=$("#"+id);panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"start"});}
+function closeEditor(id){$("#"+id).hidden=true;}
+function resetForm(form){form.reset();$("input[name=id]",form).value="";}
+function renderProducts() {
+  const q=($("#productSearch")?.value||"").toLowerCase(), status=$("#productStatusFilter")?.value||"all";
+  const items=data.products.filter(p=>(status==="all"||p.status===status)&&[p.name,p.category,p.description].join(" ").toLowerCase().includes(q));
+  $("#productTable").innerHTML=items.length?`<table class="data-table"><thead><tr><th>Catalogue item</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody>${items.map(p=>`<tr><td><div class="item-cell">${p.image_url?'<img class="item-thumb" src="'+esc(p.image_url)+'" alt="">':'<span class="item-thumb">◇</span>'}<div><strong>${esc(p.name)}</strong><small>${esc(p.price_label||"Details on enquiry")}</small></div></div></td><td>${esc(p.category)}</td><td><span class="status-pill ${esc(p.status)}">${esc(p.status)}</span></td><td>${formatDate(p.updated_at)}</td><td><div class="row-actions"><button class="text-action" data-edit-product="${esc(p.id)}">Edit</button><button class="text-action danger" data-delete-product="${esc(p.id)}">Delete</button></div></td></tr>`).join("")}</tbody></table>`:'<div class="empty-state">No matching catalogue items. Add your first real product or design above.</div>';
+  $$("[data-edit-product]").forEach(btn=>btn.addEventListener("click",()=>editProduct(btn.dataset.editProduct)));
+  $$("[data-delete-product]").forEach(btn=>btn.addEventListener("click",()=>deleteRecord("products",btn.dataset.deleteProduct,"this catalogue item")));
+}
+function editProduct(id) {
+  const item=data.products.find(p=>p.id===id);if(!item)return;
+  const form=$("#productForm");resetForm(form);
+  Object.entries({id:item.id,name:item.name,category:item.category,description:item.description,image_url:item.image_url,media_type:item.media_type,price_label:item.price_label,status:item.status,sort_order:item.sort_order}).forEach(([key,value])=>{const field=form.elements.namedItem(key);if(field)field.value=value??"";});
+  $("#productEditorTitle").textContent="Edit catalogue item";$("#productFormFeedback").textContent="";openEditor("productEditor");
+}
+async function deleteRecord(resource,id,label) {
+  if(!confirm("Delete "+label+"? This cannot be undone."))return;
+  try{await api("admin/"+resource+"/"+encodeURIComponent(id),{method:"DELETE"});await loadData();toast("Deleted successfully.");}
+  catch(e){toast(e.message);}
+}
+async function uploadProductMedia(file) {
+  const form=new FormData();form.append("file",file);form.append("folder","catalogue");
+  return api("admin/media",{method:"POST",body:form});
+}
+async function saveProduct(event) {
+  event.preventDefault();const form=event.currentTarget,feedback=$("#productFormFeedback"),button=$("button[type=submit]",form);
+  button.disabled=true;feedback.textContent="Saving…";
+  try {
+    const item=formDataObject(form);delete item.id;
+    const file=$("#productMedia").files[0];
+    if(file){const uploaded=await uploadProductMedia(file);item.image_url=uploaded.url;item.media_type=uploaded.mediaType;}
+    const idValue=form.elements.id.value;
+    await api("admin/products"+(idValue?"/"+encodeURIComponent(idValue):""),{method:idValue?"PUT":"POST",body:JSON.stringify(item)});
+    await loadData();resetForm(form);$("#productMedia").value="";closeEditor("productEditor");toast("Catalogue item saved.");
+  }catch(e){feedback.textContent=e.message;feedback.style.color="#a13c3c";}
+  finally{button.disabled=false;}
+}
+function renderSimpleList(resource,items) {
+  const mount=$(resource==="services"?"#serviceList":"#locationList");
+  if(!items.length){mount.innerHTML='<div class="empty-state">Nothing added yet. Use the button above to create the first entry.</div>';return;}
+  mount.innerHTML=items.map(item=>{
+    const title=item.name||item.label, detail=item.description||item.address||item.hours||"";
+    return `<div class="management-item"><div><strong>${esc(title)}</strong><p>${esc(detail)}</p><small>${esc(item.status)}</small></div><div class="management-actions"><span class="status-pill ${esc(item.status)}">${esc(item.status)}</span><button class="text-action" data-edit-${resource}="${esc(item.id)}">Edit</button><button class="text-action danger" data-delete-${resource}="${esc(item.id)}">Delete</button></div></div>`;
+  }).join("");
+  $$("[data-edit-"+resource+"]").forEach(btn=>btn.addEventListener("click",()=>editSimple(resource,btn.dataset["edit"+resource.charAt(0).toUpperCase()+resource.slice(1)])));
+  $$("[data-delete-"+resource+"]").forEach(btn=>btn.addEventListener("click",()=>deleteRecord(resource,btn.dataset["delete"+resource.charAt(0).toUpperCase()+resource.slice(1)],"this entry")));
+}
+function renderServices(){renderSimpleList("services",data.services);}
+function renderLocations(){renderSimpleList("locations",data.locations);}
+function editSimple(resource,id) {
+  const item=data[resource].find(x=>x.id===id);if(!item)return;
+  const form=$("#"+(resource==="services"?"serviceForm":"locationForm"));resetForm(form);
+  Object.entries(item).forEach(([key,value])=>{const field=form.elements.namedItem(key);if(field)field.value=value??"";});
+  $("#"+(resource==="services"?"serviceEditorTitle":"locationEditorTitle")).textContent="Edit "+(resource==="services"?"service":"location");
+  openEditor(resource==="services"?"serviceEditor":"locationEditor");
+}
+async function saveSimple(resource,event) {
+  event.preventDefault();const form=event.currentTarget,feedback=$("#"+(resource==="services"?"serviceFormFeedback":"locationFormFeedback"));
+  const item=formDataObject(form),idValue=item.id;delete item.id;
+  try{await api("admin/"+resource+(idValue?"/"+encodeURIComponent(idValue):""),{method:idValue?"PUT":"POST",body:JSON.stringify(item)});await loadData();resetForm(form);closeEditor(resource==="services"?"serviceEditor":"locationEditor");toast("Saved successfully.");}
+  catch(e){feedback.textContent=e.message;}
+}
+function renderBookings() {
+  const q=($("#bookingSearch")?.value||"").toLowerCase(),status=$("#bookingStatusFilter")?.value||"all";
+  const items=data.bookings.filter(b=>(status==="all"||b.status===status)&&[b.booking_code,b.customer_name,b.phone,b.service_name].join(" ").toLowerCase().includes(q));
+  $("#bookingList").innerHTML=items.length?items.map(b=>`<article class="booking-card">
+    <div class="booking-card-head"><div><strong>${esc(b.customer_name)} · ${esc(b.booking_code)}</strong><small>Received ${formatDate(b.created_at)}</small></div><span class="status-pill ${esc(b.status)}">${esc(b.status.replaceAll("_"," "))}</span></div>
+    <div class="booking-details"><div><span>PHONE</span><strong><a href="tel:${esc(b.phone)}">${esc(b.phone)}</a></strong></div><div><span>SERVICE</span><strong>${esc(b.service_name)}</strong></div><div><span>PREFERRED SLOT</span><strong>${formatDate(b.preferred_date)} · ${esc(b.preferred_time)}</strong></div></div>
+    ${b.email?'<div class="booking-notes">Email: '+esc(b.email)+'</div>':""}
+    ${b.notes?'<div class="booking-notes">Customer note: '+esc(b.notes)+'</div>':""}
+    <div class="booking-actions"><select data-booking-status="${esc(b.id)}"><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="reschedule_requested">Reschedule requested</option><option value="completed">Completed</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select><input data-booking-note="${esc(b.id)}" value="${esc(b.owner_note||"")}" placeholder="Private owner note"><button class="primary-button" data-save-booking="${esc(b.id)}">Update</button></div>
+  </article>`).join(""):'<div class="empty-state">No booking requests match this filter.</div>';
+  $$("[data-booking-status]").forEach(select=>select.value=data.bookings.find(b=>b.id===select.dataset.bookingStatus)?.status||"pending");
+  $$("[data-save-booking]").forEach(btn=>btn.addEventListener("click",async()=>{
+    const id=btn.dataset.saveBooking,status=$('[data-booking-status="'+CSS.escape(id)+'"]').value,ownerNote=$('[data-booking-note="'+CSS.escape(id)+'"]').value;
+    btn.disabled=true;try{await api("admin/bookings/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status,ownerNote})});await loadData();toast("Booking status updated.");}catch(e){toast(e.message);}finally{btn.disabled=false;}
+  }));
+}
+function renderFeedback() {
+  const status=$("#feedbackStatusFilter")?.value||"all";
+  const items=data.feedback.filter(f=>status==="all"||f.status===status);
+  $("#feedbackList").innerHTML=items.length?items.map(f=>`<article class="feedback-item">
+    <div class="feedback-head"><div><strong>${esc(f.customer_name||"Customer")}</strong><small>${formatDate(f.created_at)} · ${f.phone?'Phone: '+esc(f.phone):'No phone provided'}</small></div><span class="status-pill ${esc(f.status)}">${esc(f.status)}</span></div>
+    <div class="feedback-rating">${"★".repeat(Number(f.rating)||0)}${"☆".repeat(5-(Number(f.rating)||0))}</div>
+    <p>“${esc(f.message)}”</p>${f.media_url?'<a href="'+esc(f.media_url)+'" target="_blank" rel="noopener"><img src="'+esc(f.media_url)+'" alt="Customer feedback attachment"></a>':""}
+    <div class="feedback-consent">Public display permission: <strong>${f.consent_public?"Granted":"Not granted"}</strong></div>
+    <div class="feedback-actions"><button class="secondary-button" data-feedback-status="pending" data-feedback-id="${esc(f.id)}">Keep pending</button><button class="primary-button" data-feedback-status="published" data-feedback-id="${esc(f.id)}" ${f.consent_public?"":"disabled"}>Publish</button><button class="secondary-button" data-feedback-status="rejected" data-feedback-id="${esc(f.id)}">Reject</button></div>
+  </article>`).join(""):'<div class="empty-state">No feedback for this filter yet.</div>';
+  $$("[data-feedback-id]").forEach(btn=>btn.addEventListener("click",async()=>{
+    try{await api("admin/feedback/"+encodeURIComponent(btn.dataset.feedbackId),{method:"PATCH",body:JSON.stringify({status:btn.dataset.feedbackStatus})});await loadData();toast("Feedback status updated.");}catch(e){toast(e.message);}
+  }));
+}
+function populateSettings() {
+  const form=$("#settingsForm");Object.entries(data.settings||{}).forEach(([key,value])=>{const field=form.elements.namedItem(key);if(!field)return;if(field.type==="checkbox")field.checked=Boolean(value);else field.value=value??"";});
+}
+async function saveSettings(event) {
+  event.preventDefault();const form=event.currentTarget,feedback=$("#settingsFeedback"),values=formDataObject(form);
+  values.showBusinessIdentifiers=form.elements.showBusinessIdentifiers.checked;
+  try{await api("admin/settings",{method:"PUT",body:JSON.stringify(values)});feedback.textContent="Business settings saved.";feedback.style.color="#527052";await loadData();toast("Website information updated.");}
+  catch(e){feedback.textContent=e.message;feedback.style.color="#a13c3c";}
+}
+function defaultReportRange() {
+  const today=new Date(),from=new Date(today.getTime()-29*86400000),fmt=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10);};
+  $("#reportFrom").value=fmt(from);$("#reportTo").value=fmt(today);
+}
+async function runAnalytics() {
+  const from=$("#reportFrom").value,to=$("#reportTo").value;
+  try{
+    const report=await api("admin/analytics?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to));
+    const labels=[["page_view","Page views"],["product_view","Product views"],["whatsapp_click","WhatsApp clicks"],["booking_submit","Booking requests"],["google_review_click","Google review clicks"],["map_click","Map clicks"]];
+    $("#analyticsTotals").innerHTML=labels.map(([key,label])=>`<article class="stat-card"><span>${label}</span><strong>${Number(report.totals[key]||0)}</strong><small>${esc(from)} → ${esc(to)}</small></article>`).join("");
+    const names=new Map(data.products.map(p=>[p.id,p.name]));
+    $("#analyticsProducts").innerHTML=report.topProducts.length?report.topProducts.map(p=>`<div class="list-row"><div><strong>${esc(names.get(p.productId)||"Removed catalogue item")}</strong><small>Catalogue detail views</small></div><span class="row-value">${p.count} views</span></div>`).join(""):'<div class="empty-state">No product views in this date range.</div>';
+  }catch(e){toast(e.message);}
+}
+function bind() {
+  $$(".side-link").forEach(btn=>btn.addEventListener("click",()=>setTab(btn.dataset.tab)));
+  $$("[data-go]").forEach(btn=>btn.addEventListener("click",()=>setTab(btn.dataset.go)));
+  $("#newProduct").addEventListener("click",()=>{resetForm($("#productForm"));$("#productEditorTitle").textContent="Add catalogue item";$("#productFormFeedback").textContent="";$("#productMedia").value="";openEditor("productEditor");});
+  $("#productForm").addEventListener("submit",saveProduct);
+  $("#productSearch").addEventListener("input",renderProducts);$("#productStatusFilter").addEventListener("change",renderProducts);
+  $("#exportCatalogue").addEventListener("click",()=>csvDownload("sri-hash-catalogue.csv",[["Name","Category","Description","Price display","Status","Media URL"],...data.products.map(p=>[p.name,p.category,p.description,p.price_label,p.status,p.image_url])]));
+  $("#newService").addEventListener("click",()=>{resetForm($("#serviceForm"));$("#serviceEditorTitle").textContent="Add service";openEditor("serviceEditor");});
+  $("#serviceForm").addEventListener("submit",e=>saveSimple("services",e));
+  $("#newLocation").addEventListener("click",()=>{resetForm($("#locationForm"));$("#locationEditorTitle").textContent="Add location";openEditor("locationEditor");});
+  $("#locationForm").addEventListener("submit",e=>saveSimple("locations",e));
+  $$("[data-close]").forEach(btn=>btn.addEventListener("click",()=>closeEditor(btn.dataset.close)));
+  $("#bookingSearch").addEventListener("input",renderBookings);$("#bookingStatusFilter").addEventListener("change",renderBookings);
+  $("#feedbackStatusFilter").addEventListener("change",renderFeedback);
+  $("#settingsForm").addEventListener("submit",saveSettings);
+  $("#exportBookings").addEventListener("click",()=>csvDownload("sri-hash-bookings.csv",[["Reference","Customer","Phone","Email","Service","Preferred date","Preferred time","Status","Customer notes","Owner note","Created"],...data.bookings.map(b=>[b.booking_code,b.customer_name,b.phone,b.email,b.service_name,b.preferred_date,b.preferred_time,b.status,b.notes,b.owner_note,b.created_at])]));
+  $("#runReport").addEventListener("click",runAnalytics);$("#refreshAnalytics").addEventListener("click",runAnalytics);
+  $("#mobileNav").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
+  $("#logoutButton").addEventListener("click",async()=>{try{await api("admin/logout",{method:"POST",body:"{}"});}catch{}location.reload();});
+}
+async function showAdmin() {
+  $("#authScreen").hidden=true;$("#adminShell").hidden=false;bind();$("#todayLabel").textContent=new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});defaultReportRange();await loadData();runAnalytics();
+}
+async function start() {
+  try{await api("admin/me");await showAdmin();}
+  catch {$("#authScreen").hidden=false;$("#adminShell").hidden=true;}
+  $("#loginForm").addEventListener("submit",async event=>{
+    event.preventDefault();const button=$("button[type=submit]",event.currentTarget),error=$("#loginError");button.disabled=true;error.textContent="";
+    try{await api("admin/login",{method:"POST",body:JSON.stringify({password:new FormData(event.currentTarget).get("password")})});await showAdmin();}
+    catch(e){error.textContent=e.message;}
+    finally{button.disabled=false;}
+  });
+}
+start();

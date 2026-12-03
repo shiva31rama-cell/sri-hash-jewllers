@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development.
+# Generate ADMIN_PASSWORD_HASH with:
+# node scripts/create-admin-password-hash.mjs "your-long-password"
+ADMIN_PASSWORD_HASH="pbkdf2$210000$REPLACE_SALT$REPLACE_HASH"
+ADMIN_SESSION_SECRET="replace-with-a-random-64-character-secret"

@@ -1,0 +1,384 @@
+const SESSION_COOKIE = "shj_session";
+const SESSION_TTL = 12 * 60 * 60;
+const MAX_JSON_BYTES = 32 * 1024;
+const ALLOWED_EVENTS = new Set(["page_view","product_view","whatsapp_click","booking_start","booking_submit","google_review_click","map_click","catalogue_filter"]);
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
+  });
+}
+function fail(message, status = 400) { return json({ error: message }, status); }
+function clean(value, max = 1000) { return String(value ?? "").trim().slice(0, max); }
+function id() { return crypto.randomUUID(); }
+function base64url(bytes) {
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function fromBase64url(value) {
+  const base = value.replace(/-/g,"+").replace(/_/g,"/");
+  const binary = atob(base + "=".repeat((4 - base.length % 4) % 4));
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return base64url(bytes);
+}
+async function hmacKey(secret) {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign","verify"]);
+}
+async function createSession(secret) {
+  const now = Math.floor(Date.now()/1000);
+  const payload = base64url(new TextEncoder().encode(JSON.stringify({sub:"owner",iat:now,exp:now+SESSION_TTL})));
+  const signature = await crypto.subtle.sign("HMAC", await hmacKey(secret), new TextEncoder().encode(payload));
+  return payload + "." + base64url(signature);
+}
+async function isAdmin(request, env) {
+  const secret = env.ADMIN_SESSION_SECRET;
+  if (!secret) return false;
+  const cookie = request.headers.get("Cookie") || "";
+  const token = cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith(SESSION_COOKIE+"="))?.slice(SESSION_COOKIE.length+1);
+  if (!token || !token.includes(".")) return false;
+  const [payload, signature] = token.split(".");
+  try {
+    const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), fromBase64url(signature), new TextEncoder().encode(payload));
+    if (!valid) return false;
+    const data = JSON.parse(new TextDecoder().decode(fromBase64url(payload)));
+    return data.sub === "owner" && Number(data.exp) > Math.floor(Date.now()/1000);
+  } catch { return false; }
+}
+function cookie(value, maxAge = SESSION_TTL) {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+async function requireAdmin(request, env) {
+  if (!(await isAdmin(request, env))) return fail("Admin authentication required.", 401);
+  return null;
+}
+function sameOrigin(request) {
+  const origin = request.headers.get("Origin");
+  if (!origin) return true;
+  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+}
+async function bodyJson(request) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > MAX_JSON_BYTES) throw new Error("Request is too large.");
+  return request.json();
+}
+async function readSettings(env) {
+  const row = await env.DB.prepare("SELECT data FROM site_settings WHERE id=1").first();
+  try { return row ? JSON.parse(row.data) : {}; } catch { return {}; }
+}
+function publicProduct(row) {
+  return { id:row.id, name:row.name, category:row.category, description:row.description, imageUrl:row.image_url, mediaType:row.media_type, priceLabel:row.price_label };
+}
+function publicService(row) {
+  return { id:row.id, name:row.name, description:row.description };
+}
+function publicLocation(row) {
+  return { id:row.id, label:row.label, address:row.address, mapUrl:row.map_url, phone:row.phone, hours:row.hours };
+}
+async function track(env, eventType, targetId = "") {
+  if (!ALLOWED_EVENTS.has(eventType)) return;
+  const day = new Date().toISOString().slice(0,10);
+  await env.DB.prepare(
+    "INSERT INTO analytics_daily(day,event_type,target_id,event_count) VALUES(?,?,?,1) ON CONFLICT(day,event_type,target_id) DO UPDATE SET event_count=event_count+1"
+  ).bind(day,eventType,clean(targetId,120)).run();
+}
+async function verifyPassword(password, encoded) {
+  const parts = String(encoded || "").split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 1000000) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:fromBase64url(parts[2]),iterations}, key, 256);
+    const expected = fromBase64url(parts[3]);
+    const actual = new Uint8Array(bits);
+    if (expected.length !== actual.length) return false;
+    let mismatch = 0;
+    for (let i=0;i<actual.length;i++) mismatch |= actual[i] ^ expected[i];
+    return mismatch === 0;
+  } catch { return false; }
+}
+async function authThrottle(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const hash = await sha256(ip + (env.ADMIN_SESSION_SECRET || ""));
+  const row = await env.DB.prepare("SELECT attempts,locked_until FROM login_attempts WHERE ip_hash=?").bind(hash).first();
+  const now = Math.floor(Date.now()/1000);
+  if (row?.locked_until > now) return { blocked:true, hash, wait:row.locked_until-now };
+  return { blocked:false, hash, attempts:row?.attempts || 0 };
+}
+async function recordLoginFailure(env, throttle) {
+  const attempts = (throttle.attempts || 0) + 1;
+  const lockedUntil = attempts >= 8 ? Math.floor(Date.now()/1000)+900 : 0;
+  await env.DB.prepare("INSERT INTO login_attempts(ip_hash,attempts,locked_until,updated_at) VALUES(?,?,?,unixepoch()) ON CONFLICT(ip_hash) DO UPDATE SET attempts=excluded.attempts,locked_until=excluded.locked_until,updated_at=unixepoch()")
+    .bind(throttle.hash, attempts, lockedUntil).run();
+}
+function slugId() { return crypto.randomUUID().replaceAll("-","").slice(0,18); }
+async function saveMedia(env, file, folder = "catalogue") {
+  const type = file.type || "";
+  const extByType = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/avif":"avif","video/mp4":"mp4","video/webm":"webm"};
+  const ext = extByType[type];
+  if (!ext) throw new Error("Unsupported file type. Use JPG, PNG, WebP, AVIF, MP4 or WebM.");
+  const isVideo = type.startsWith("video/");
+  const max = isVideo ? 60*1024*1024 : 12*1024*1024;
+  if (file.size > max) throw new Error(isVideo ? "Video must be under 60 MB." : "Image must be under 12 MB.");
+  const key = `${folder}/${crypto.randomUUID()}.${ext}`;
+  await env.MEDIA.put(key, file.stream(), { httpMetadata:{contentType:type,cacheControl:"public, max-age=86400"} });
+  return { key, url:"/media/"+key, mediaType:isVideo?"video":"image", size:file.size };
+}
+function parseSegments(path) { return path.split("/").filter(Boolean).map(decodeURIComponent); }
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const segments = parseSegments(url.pathname.replace(/^\/api\/?/,""));
+  const [area, action, recordId] = segments;
+  const method = request.method.toUpperCase();
+
+  if (!env.DB || !env.MEDIA) return fail("The database or media storage binding is not configured yet.", 503);
+  if (method === "OPTIONS") return new Response(null,{status:204,headers:{"Allow":"GET,POST,PUT,PATCH,DELETE,OPTIONS"}});
+  if (["POST","PUT","PATCH","DELETE"].includes(method) && !sameOrigin(request)) return fail("Cross-origin request blocked.",403);
+
+  try {
+    if (area === "public" && method === "GET") {
+      const [settings, products, services, locations, feedback] = await Promise.all([
+        readSettings(env),
+        env.DB.prepare("SELECT * FROM products WHERE status='active' ORDER BY sort_order,name").all(),
+        env.DB.prepare("SELECT * FROM services WHERE status='active' ORDER BY sort_order,name").all(),
+        env.DB.prepare("SELECT * FROM locations WHERE status='active' ORDER BY sort_order,label").all(),
+        env.DB.prepare("SELECT customer_name,rating,message,created_at FROM feedback WHERE status='published' AND consent_public=1 ORDER BY created_at DESC LIMIT 8").all()
+      ]);
+      return json({
+        settings: {
+          brandName:settings.brandName || "SRI HASH Jewellers",
+          tagline:settings.tagline || "",
+          description:settings.description || "",
+          phone:settings.phone || "",
+          alternatePhone:settings.alternatePhone || "",
+          email:settings.email || "",
+          serviceArea:settings.serviceArea || "",
+          shopAddress:settings.shopAddress || "",
+          mapQuery:settings.mapQuery || settings.shopAddress || settings.serviceArea || "",
+          openingHours:settings.openingHours || "",
+          googleReviewUrl:settings.googleReviewUrl || "",
+          instagramUrl:settings.instagramUrl || "",
+          facebookUrl:settings.facebookUrl || "",
+          youtubeUrl:settings.youtubeUrl || "",
+          registeredBusinessName:settings.showBusinessIdentifiers ? settings.registeredBusinessName || "" : "",
+          gstin:settings.showBusinessIdentifiers ? settings.gstin || "" : "",
+          postalCode:settings.showBusinessIdentifiers ? settings.postalCode || "" : "",
+          announcement:settings.announcement || "",
+          heroTitle:settings.heroTitle || "Jewellery that feels like yours.",
+          heroDescription:settings.heroDescription || ""
+        },
+        products:products.results.map(publicProduct),
+        services:services.results.map(publicService),
+        locations:locations.results.map(publicLocation),
+        feedback:feedback.results
+      });
+    }
+
+    if (area === "track" && method === "POST") {
+      const data = await bodyJson(request);
+      const event = clean(data.event,40);
+      const target = clean(data.target,120);
+      if (!ALLOWED_EVENTS.has(event)) return fail("Unsupported event.",400);
+      await track(env,event,target);
+      return json({ok:true});
+    }
+
+    if (area === "booking" && method === "POST") {
+      const data = await bodyJson(request);
+      if (clean(data.website,120)) return json({ok:true}); // honeypot
+      const name = clean(data.name,100);
+      const phone = clean(data.phone,20).replace(/[\s()-]/g,"");
+      const email = clean(data.email,160);
+      const serviceId = clean(data.serviceId,80);
+      const serviceName = clean(data.serviceName,100);
+      const date = clean(data.date,10);
+      const time = clean(data.time,40);
+      const notes = clean(data.notes,1200);
+      if (name.length < 2) return fail("Enter your name.");
+      if (!/^\+?\d{10,13}$/.test(phone)) return fail("Enter a valid phone number.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < new Date().toISOString().slice(0,10)) return fail("Choose a valid future date.");
+      if (!serviceName) return fail("Select a service or consultation type.");
+      const ref = "SHJ-" + Math.random().toString(36).slice(2,7).toUpperCase();
+      await env.DB.prepare("INSERT INTO bookings(id,booking_code,customer_name,phone,email,service_id,service_name,preferred_date,preferred_time,notes) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .bind(id(),ref,name,phone,email,serviceId,serviceName,date,time,notes).run();
+      await track(env,"booking_submit",serviceId || serviceName);
+      return json({ok:true,bookingCode:ref,message:"Your request has been received. The team will contact you to confirm availability."},201);
+    }
+
+    if (area === "feedback" && method === "POST") {
+      const form = await request.formData();
+      const name = clean(form.get("name"),100);
+      const phone = clean(form.get("phone"),20).replace(/[\s()-]/g,"");
+      const rating = Number(form.get("rating"));
+      const message = clean(form.get("message"),1500);
+      const consent = form.get("consentPublic") === "on" ? 1 : 0;
+      const file = form.get("photo");
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail("Choose a rating from 1 to 5.");
+      if (message.length < 8) return fail("Please add a little more detail to your feedback.");
+      if (phone && !/^\+?\d{10,13}$/.test(phone)) return fail("Enter a valid phone number or leave it blank.");
+      let mediaUrl = "";
+      if (file && typeof file === "object" && file.size > 0) {
+        if (!file.type.startsWith("image/")) return fail("Feedback attachment must be an image.");
+        mediaUrl = (await saveMedia(env,file,"feedback")).url;
+      }
+      await env.DB.prepare("INSERT INTO feedback(id,customer_name,phone,rating,message,media_url,consent_public) VALUES(?,?,?,?,?,?,?)")
+        .bind(id(),name,phone,rating,message,mediaUrl,consent).run();
+      return json({ok:true,message:"Thank you. Your feedback has been sent for review."},201);
+    }
+
+    if (area === "admin" && action === "login" && method === "POST") {
+      if (!env.ADMIN_PASSWORD_HASH || !env.ADMIN_SESSION_SECRET) return fail("Admin secrets are not configured. Follow the deployment setup guide.",503);
+      const throttle = await authThrottle(request,env);
+      if (throttle.blocked) return fail("Too many attempts. Try again after 15 minutes.",429);
+      const data = await bodyJson(request);
+      const ok = await verifyPassword(String(data.password || ""),env.ADMIN_PASSWORD_HASH);
+      if (!ok) {
+        await recordLoginFailure(env,throttle);
+        return fail("Incorrect password.",401);
+      }
+      await env.DB.prepare("DELETE FROM login_attempts WHERE ip_hash=?").bind(throttle.hash).run();
+      const token = await createSession(env.ADMIN_SESSION_SECRET);
+      return json({ok:true},{status:200,headers:{"set-cookie":cookie(token)}});
+    }
+
+    if (area === "admin" && action === "logout" && method === "POST") {
+      return json({ok:true},{status:200,headers:{"set-cookie":cookie("",0)}});
+    }
+
+    if (area === "admin" && action === "me" && method === "GET") {
+      return (await isAdmin(request,env)) ? json({authenticated:true}) : fail("Not signed in.",401);
+    }
+
+    if (area === "admin") {
+      const authError = await requireAdmin(request,env);
+      if (authError) return authError;
+
+      if (action === "data" && method === "GET") {
+        const [settings,products,services,locations,bookings,feedback] = await Promise.all([
+          readSettings(env),
+          env.DB.prepare("SELECT * FROM products ORDER BY updated_at DESC").all(),
+          env.DB.prepare("SELECT * FROM services ORDER BY sort_order,name").all(),
+          env.DB.prepare("SELECT * FROM locations ORDER BY sort_order,label").all(),
+          env.DB.prepare("SELECT * FROM bookings ORDER BY created_at DESC LIMIT 200").all(),
+          env.DB.prepare("SELECT * FROM feedback ORDER BY created_at DESC LIMIT 200").all()
+        ]);
+        return json({settings,products:products.results,services:services.results,locations:locations.results,bookings:bookings.results,feedback:feedback.results});
+      }
+
+      if (action === "overview" && method === "GET") {
+        const [products,bookings,openBookings,feedback,views,topProducts,recentBookings] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS total FROM products").first(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM bookings").first(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM bookings WHERE status IN ('pending','reschedule_requested')").first(),
+          env.DB.prepare("SELECT COUNT(*) AS total FROM feedback WHERE status='pending'").first(),
+          env.DB.prepare("SELECT COALESCE(SUM(event_count),0) AS total FROM analytics_daily WHERE event_type='page_view'").first(),
+          env.DB.prepare("SELECT target_id AS product_id,SUM(event_count) AS views FROM analytics_daily WHERE event_type='product_view' AND target_id<>'' GROUP BY target_id ORDER BY views DESC LIMIT 5").all(),
+          env.DB.prepare("SELECT booking_code,customer_name,service_name,preferred_date,status,created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all()
+        ]);
+        return json({products:products.total,bookings:bookings.total,openBookings:openBookings.total,pendingFeedback:feedback.total,pageViews:views.total,topProducts:topProducts.results,recentBookings:recentBookings.results});
+      }
+
+      if (action === "analytics" && method === "GET") {
+        const from = clean(url.searchParams.get("from"),10) || new Date(Date.now()-29*86400000).toISOString().slice(0,10);
+        const to = clean(url.searchParams.get("to"),10) || new Date().toISOString().slice(0,10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail("Invalid date range.");
+        const rows = await env.DB.prepare("SELECT day,event_type,target_id,event_count FROM analytics_daily WHERE day BETWEEN ? AND ? ORDER BY day,event_type").bind(from,to).all();
+        const totals = {};
+        const byDay = {};
+        const topProducts = {};
+        for (const row of rows.results) {
+          totals[row.event_type]=(totals[row.event_type]||0)+row.event_count;
+          byDay[row.day]=(byDay[row.day]||0)+row.event_count;
+          if(row.event_type==="product_view" && row.target_id) topProducts[row.target_id]=(topProducts[row.target_id]||0)+row.event_count;
+        }
+        return json({from,to,totals,byDay,topProducts:Object.entries(topProducts).map(([productId,count])=>({productId,count})).sort((a,b)=>b.count-a.count).slice(0,20)});
+      }
+
+      if (action === "settings" && method === "PUT") {
+        const data = await bodyJson(request);
+        const existing = await readSettings(env);
+        const allowed = ["brandName","tagline","description","phone","alternatePhone","email","serviceArea","shopAddress","mapQuery","openingHours","googleReviewUrl","instagramUrl","facebookUrl","youtubeUrl","registeredBusinessName","gstin","postalCode","businessRegistrationNote","showBusinessIdentifiers","announcement","heroTitle","heroDescription"];
+        const next = {...existing};
+        for (const key of allowed) {
+          if (Object.hasOwn(data,key)) next[key] = key==="showBusinessIdentifiers" ? Boolean(data[key]) : clean(data[key], key==="description"||key==="heroDescription"||key==="businessRegistrationNote"?2000:500);
+        }
+        await env.DB.prepare("UPDATE site_settings SET data=?,updated_at=CURRENT_TIMESTAMP WHERE id=1").bind(JSON.stringify(next)).run();
+        return json({ok:true,settings:next});
+      }
+
+      const resource = action;
+      if (["products","services","locations"].includes(resource)) {
+        const table = resource;
+        const fields = resource === "products"
+          ? ["name","category","description","image_url","media_type","price_label","status","sort_order"]
+          : resource === "services"
+            ? ["name","description","status","sort_order"]
+            : ["label","address","map_url","phone","hours","status","sort_order"];
+        const idField = recordId || "";
+        if (method === "POST" && !idField) {
+          const data = await bodyJson(request);
+          const values = fields.map(key => key==="sort_order" ? Number(data.sort_order)||0 : clean(data[key],key==="description"?2000:500));
+          const newId = id();
+          const columns = ["id",...fields];
+          await env.DB.prepare(`INSERT INTO ${table}(${columns.join(",")}) VALUES(${columns.map(()=>"?").join(",")})`).bind(newId,...values).run();
+          return json({ok:true,id:newId},201);
+        }
+        if (method === "PUT" && idField) {
+          const data = await bodyJson(request);
+          const assignments = fields.filter(key => Object.hasOwn(data,key));
+          if (!assignments.length) return fail("No fields to update.");
+          const values = assignments.map(key=>key==="sort_order"?Number(data[key])||0:clean(data[key],key==="description"?2000:500));
+          await env.DB.prepare(`UPDATE ${table} SET ${assignments.map(k=>k+"=?").join(",")},updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(...values,idField).run();
+          return json({ok:true});
+        }
+        if (method === "DELETE" && idField) {
+          await env.DB.prepare(`DELETE FROM ${table} WHERE id=?`).bind(idField).run();
+          return json({ok:true});
+        }
+      }
+
+      if (resource === "bookings" && recordId && method === "PATCH") {
+        const data = await bodyJson(request);
+        const status = clean(data.status,40);
+        const note = clean(data.ownerNote,1200);
+        const allowed = ["pending","confirmed","reschedule_requested","completed","cancelled","declined"];
+        if (!allowed.includes(status)) return fail("Invalid booking status.");
+        await env.DB.prepare("UPDATE bookings SET status=?,owner_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,note,recordId).run();
+        return json({ok:true});
+      }
+
+      if (resource === "feedback" && recordId && method === "PATCH") {
+        const data = await bodyJson(request);
+        const status = clean(data.status,20);
+        if (!["pending","published","rejected"].includes(status)) return fail("Invalid feedback status.");
+        await env.DB.prepare("UPDATE feedback SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,recordId).run();
+        return json({ok:true});
+      }
+
+      if (resource === "media" && method === "POST") {
+        const form = await request.formData();
+        const file = form.get("file");
+        if (!file || typeof file !== "object" || !file.size) return fail("Choose a file to upload.");
+        const folder = form.get("folder")==="feedback" ? "feedback" : "catalogue";
+        const saved = await saveMedia(env,file,folder);
+        return json({ok:true,...saved},201);
+      }
+      if (resource === "media" && recordId && method === "DELETE") {
+        const key = segments.slice(2).join("/");
+        if (!key || key.includes("..")) return fail("Invalid media key.");
+        await env.MEDIA.delete(key);
+        return json({ok:true});
+      }
+    }
+    return fail("Route not found.",404);
+  } catch (error) {
+    return json({error:error?.message || "Unexpected server error."},500);
+  }
+}

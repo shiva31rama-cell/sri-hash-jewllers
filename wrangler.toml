@@ -1,0 +1,15 @@
+name = "sri-hash-jewellers"
+compatibility_date = "2026-12-03"
+pages_build_output_dir = "./site"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sri-hash-jewellers-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+preview_database_id = "REPLACE_WITH_PREVIEW_DATABASE_ID"
+migrations_dir = "./migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "sri-hash-jewellers-media"
+preview_bucket_name = "sri-hash-jewellers-media-preview"
