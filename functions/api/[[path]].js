@@ -79,12 +79,17 @@ function publicService(row) {
 function publicLocation(row) {
   return { id:row.id, label:row.label, address:row.address, mapUrl:row.map_url, phone:row.phone, hours:row.hours };
 }
-async function track(env, eventType, targetId = "") {
+async function track(env, eventType, targetId = "", visitorId = "") {
   if (!ALLOWED_EVENTS.has(eventType)) return;
   const day = new Date().toISOString().slice(0,10);
   await env.DB.prepare(
     "INSERT INTO analytics_daily(day,event_type,target_id,event_count) VALUES(?,?,?,1) ON CONFLICT(day,event_type,target_id) DO UPDATE SET event_count=event_count+1"
   ).bind(day,eventType,clean(targetId,120)).run();
+  // Only count a distinct browser when the visitor opted in on the website.
+  if (/^[a-f0-9-]{20,64}$/i.test(visitorId) && env.ADMIN_SESSION_SECRET) {
+    const visitorHash = await sha256(visitorId + env.ADMIN_SESSION_SECRET);
+    await env.DB.prepare("INSERT OR IGNORE INTO analytics_visitors(day,visitor_hash) VALUES(?,?)").bind(day,visitorHash).run();
+  }
 }
 async function verifyPassword(password, encoded) {
   const parts = String(encoded || "").split("$");
@@ -186,7 +191,7 @@ export async function onRequest(context) {
       const event = clean(data.event,40);
       const target = clean(data.target,120);
       if (!ALLOWED_EVENTS.has(event)) return fail("Unsupported event.",400);
-      await track(env,event,target);
+      await track(env,event,target,clean(data.visitorId,64));
       return json({ok:true});
     }
 
@@ -273,7 +278,7 @@ export async function onRequest(context) {
       }
 
       if (action === "overview" && method === "GET") {
-        const [products,bookings,openBookings,feedback,views,topProducts,recentBookings] = await Promise.all([
+        const [products,bookings,openBookings,feedback,views,uniqueVisitors,topProducts,recentBookings] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS total FROM products").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM bookings").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM bookings WHERE status IN ('pending','reschedule_requested')").first(),
@@ -282,14 +287,58 @@ export async function onRequest(context) {
           env.DB.prepare("SELECT target_id AS product_id,SUM(event_count) AS views FROM analytics_daily WHERE event_type='product_view' AND target_id<>'' GROUP BY target_id ORDER BY views DESC LIMIT 5").all(),
           env.DB.prepare("SELECT booking_code,customer_name,service_name,preferred_date,status,created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all()
         ]);
-        return json({products:products.total,bookings:bookings.total,openBookings:openBookings.total,pendingFeedback:feedback.total,pageViews:views.total,topProducts:topProducts.results,recentBookings:recentBookings.results});
+        return json({products:products.total,bookings:bookings.total,openBookings:openBookings.total,pendingFeedback:feedback.total,pageViews:views.total,uniqueBrowsers:uniqueVisitors.total,topProducts:topProducts.results,recentBookings:recentBookings.results});
+      }
+
+      if (action === "google-reviews" && method === "GET") {
+        const required = ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","GOOGLE_REFRESH_TOKEN","GOOGLE_ACCOUNT_ID","GOOGLE_LOCATION_ID"];
+        if (required.some(key => !env[key])) {
+          return json({configured:false,message:"Connect a verified Google Business Profile and add its OAuth credentials and account/location IDs in Cloudflare secrets."});
+        }
+        const tokenResponse = await fetch("https://oauth2.googleapis.com/token",{
+          method:"POST",
+          headers:{"content-type":"application/x-www-form-urlencoded"},
+          body:new URLSearchParams({
+            client_id:env.GOOGLE_CLIENT_ID,
+            client_secret:env.GOOGLE_CLIENT_SECRET,
+            refresh_token:env.GOOGLE_REFRESH_TOKEN,
+            grant_type:"refresh_token"
+          })
+        });
+        const tokenData = await tokenResponse.json().catch(()=>({}));
+        if (!tokenResponse.ok || !tokenData.access_token) return json({configured:true,error:"Google sign-in token refresh failed. Check the owner OAuth secrets."},502);
+        const parent = "accounts/"+encodeURIComponent(env.GOOGLE_ACCOUNT_ID)+"/locations/"+encodeURIComponent(env.GOOGLE_LOCATION_ID);
+        const reviewsUrl = new URL("https://mybusiness.googleapis.com/v4/"+parent+"/reviews");
+        reviewsUrl.searchParams.set("pageSize","50");
+        reviewsUrl.searchParams.set("orderBy","updateTime desc");
+        const reviewsResponse = await fetch(reviewsUrl,{headers:{Authorization:"Bearer "+tokenData.access_token}});
+        const reviewsData = await reviewsResponse.json().catch(()=>({}));
+        if (!reviewsResponse.ok) {
+          const reason = reviewsData.error?.message || "Google Business Profile API rejected this request.";
+          return json({configured:true,error:reason},502);
+        }
+        const ratingMap = {ONE:1,TWO:2,THREE:3,FOUR:4,FIVE:5};
+        return json({
+          configured:true,
+          averageRating:reviewsData.averageRating ?? null,
+          totalReviewCount:reviewsData.totalReviewCount ?? 0,
+          reviews:(reviewsData.reviews||[]).map(review=>({
+            name:review.reviewer?.isAnonymous ? "Google user" : (review.reviewer?.displayName || "Google reviewer"),
+            rating:ratingMap[review.starRating] || 0,
+            comment:review.comment || "",
+            createTime:review.createTime || "",
+            updateTime:review.updateTime || "",
+            reply:review.reviewReply?.comment || "",
+            anonymous:Boolean(review.reviewer?.isAnonymous)
+          }))
+        });
       }
 
       if (action === "analytics" && method === "GET") {
         const from = clean(url.searchParams.get("from"),10) || new Date(Date.now()-29*86400000).toISOString().slice(0,10);
         const to = clean(url.searchParams.get("to"),10) || new Date().toISOString().slice(0,10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail("Invalid date range.");
-        const rows = await env.DB.prepare("SELECT day,event_type,target_id,event_count FROM analytics_daily WHERE day BETWEEN ? AND ? ORDER BY day,event_type").bind(from,to).all();
+        const [rows, visitorCount] = await Promise.all([\n          env.DB.prepare("SELECT day,event_type,target_id,event_count FROM analytics_daily WHERE day BETWEEN ? AND ? ORDER BY day,event_type").bind(from,to).all(),\n          env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM analytics_visitors WHERE day BETWEEN ? AND ?").bind(from,to).first()\n        ]);
         const totals = {};
         const byDay = {};
         const topProducts = {};
@@ -298,7 +347,7 @@ export async function onRequest(context) {
           byDay[row.day]=(byDay[row.day]||0)+row.event_count;
           if(row.event_type==="product_view" && row.target_id) topProducts[row.target_id]=(topProducts[row.target_id]||0)+row.event_count;
         }
-        return json({from,to,totals,byDay,topProducts:Object.entries(topProducts).map(([productId,count])=>({productId,count})).sort((a,b)=>b.count-a.count).slice(0,20)});
+        return json({from,to,totals,byDay,visitors:Number(visitorCount?.total)||0,topProducts:Object.entries(topProducts).map(([productId,count])=>({productId,count})).sort((a,b)=>b.count-a.count).slice(0,20)});
       }
 
       if (action === "settings" && method === "PUT") {
