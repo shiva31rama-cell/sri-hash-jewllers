@@ -41,7 +41,7 @@ function validateTaxDetails(input,profile,taxableValue){
   return {customerName,customerAddress,customerGstin,deliveryAddress,hsnCode,quantity,unit,placeOfSupply,placeOfSupplyCode,
     supplierStateCode,gstMode:interState?"inter":"intra",gstRate:3,
     gstCgst:interState?0:roundMoney(gstAmount/2),gstSgst:interState?0:roundMoney(gstAmount-roundMoney(gstAmount/2)),
-    gstIgst:interState?gstAmount:0,gstAmount};
+    gstIgst:interState?gstAmount:0,gstAmount,reverseCharge:false};
 }
 export function calculateGoldBill(input,profile={}){
   const grossWeight=amount(input.grossWeight,"gross weight",100000);
