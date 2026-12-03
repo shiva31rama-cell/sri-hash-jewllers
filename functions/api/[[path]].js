@@ -643,6 +643,89 @@ async function handleRequest({ request, env }) {
       const clicks = await env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='google_review_click'").first();
       return json({ reviews, reviewLinkClicks: Number(clicks?.n || 0), connected: false, connectionNote: "Automatic Google review sync needs Google Business Profile API access approval and OAuth setup. The public review link can be used before that approval." });
     }
+    if (path === "admin/gold-bill-photo" && method === "POST") {
+      const parsed = await parseUpload(request, 8 * 1024 * 1024);
+      if (parsed.files.length !== 1) return jsonBodyError("Choose exactly one jewellery photo.");
+      const file = parsed.files[0];
+      if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) return jsonBodyError("Gold bill photos must be JPG, PNG, WEBP or AVIF images.");
+      const media = await storeMedia(env, file, "private");
+      return json({ok:true, mediaId:media.id, fileName:media.file_name, url:media.url}, 201);
+    }
+
+    if (path === "admin/gold-bills" && method === "GET") {
+      const bills = await rows(env.DB.prepare(
+        "SELECT id,bill_number,bill_type,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,grand_total,created_at FROM gold_bills ORDER BY created_at DESC LIMIT 200"
+      ));
+      return json({bills});
+    }
+    if (path === "admin/gold-bills" && method === "POST") {
+      const input = await readJson(request, 12_000);
+      const profile = await getProfile(env.DB);
+      const calculated = calculateGoldBill(input, profile);
+      const billType = calculated.gstEnabled ? "tax_invoice" : "estimate";
+      const fy = financialYearInfo();
+      const series = calculated.gstEnabled ? "INV" : "EST";
+      const sequence = await env.DB.prepare(
+        "INSERT INTO bill_sequences(series,financial_year,last_number) VALUES(?,?,1) ON CONFLICT(series,financial_year) DO UPDATE SET last_number=last_number+1 RETURNING last_number"
+      ).bind(series, fy.label).first();
+      const nextNumber = Number(sequence?.last_number || 0);
+      if (!nextNumber || nextNumber > 99999) throw new Error("The financial-year bill series reached its five-digit limit. Contact the system administrator.");
+      const billNumber = series + "/" + fy.label + "/" + String(nextNumber).padStart(5,"0");
+      const billId = newId("bill");
+      if (calculated.imageMediaId) {
+        const photo = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='private'").bind(calculated.imageMediaId).first();
+        if (!photo) return jsonBodyError("Choose a private bill photo uploaded through the Gold Desk.");
+      }
+      const created = nowIso();
+      const snapshot = {
+        ...calculated,
+        id: billId,
+        billNumber,
+        billType,
+        status: "issued",
+        businessName: calculated.gstEnabled ? profile.registeredBusinessName : profile.businessName,
+        businessAddress: calculated.gstEnabled ? profile.registeredAddress : profile.address,
+        businessPhone: profile.primaryPhone,
+        businessEmail: profile.email,
+        businessGSTIN: calculated.gstEnabled ? profile.gstin : "",
+        businessState: calculated.gstEnabled ? profile.businessState : "",
+        businessStateCode: calculated.gstEnabled ? profile.businessStateCode : "",
+        imageUrl: calculated.imageMediaId ? "/api/media/" + calculated.imageMediaId : "",
+        createdAt: created,
+        disclaimer: calculated.gstEnabled
+          ? "Tax invoice data prepared from the business registration details configured by the owner. Confirm applicable HSN, invoice particulars and tax treatment with the business tax adviser before issue."
+          : "NON-TAX GOLD VALUATION ESTIMATE. This is not a GST tax invoice, assay report or hallmark certificate. Actual weight, purity, market rate, making, wastage, stones, availability and final charges must be verified by the seller before sale."
+      };
+      await env.DB.prepare(
+        "INSERT INTO gold_bills(id,bill_number,bill_type,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,taxable_value,gst_amount,grand_total,image_media_id,bill_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+      ).bind(
+        billId,billNumber,billType,"issued",calculated.customerName,calculated.customerPhone,
+        calculated.itemName,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,
+        calculated.rateBasis,calculated.ratePerGram,calculated.baseGoldValue,calculated.taxableValue,
+        calculated.gstAmount,calculated.grandTotal,calculated.imageMediaId || null,JSON.stringify(snapshot),created
+      ).run();
+      return json({ok:true,bill:snapshot},201);
+    }
+    if (path.startsWith("admin/gold-bills/") && method === "GET") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      const record = await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
+      if (!record) return fail("Gold bill not found.",404,"NOT_FOUND");
+      return json({bill:JSON.parse(record.bill_json)});
+    }
+    if (path.startsWith("admin/gold-bills/") && method === "PATCH") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      const input = await readJson(request, 2_000);
+      if (text(input.status,20) !== "void") return jsonBodyError("Issued bills are retained. Only the VOID status is supported.");
+      const result = await env.DB.prepare("UPDATE gold_bills SET status='void' WHERE id=? AND status='issued'").bind(id).run();
+      if (!result.meta?.changes) return fail("Bill not found or already void.",404,"NOT_FOUND");
+      const record = await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
+      if (record) {
+        const snapshot = JSON.parse(record.bill_json);
+        snapshot.status = "void";
+        await env.DB.prepare("UPDATE gold_bills SET bill_json=? WHERE id=?").bind(JSON.stringify(snapshot),id).run();
+      }
+      return json({ok:true});
+    }
   }
 
   return fail("API route not found.", 404, "NOT_FOUND");
