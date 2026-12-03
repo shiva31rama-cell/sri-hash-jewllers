@@ -97,3 +97,8 @@
   body.printing .invoice-toolbar{display:none!important}
   body.printing .invoice-paper{max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important}
 }
+
+.gold-tax-details{background:#fbf8f3;border:1px solid #eadfce;padding:14px 14px 5px}
+.tax-detail-title{font-size:9px;font-weight:700;color:#86653f;letter-spacing:.12em;text-transform:uppercase;margin:0 0 13px}
+.invoice-signature{display:flex;justify-content:flex-end;align-items:flex-end;gap:15px;margin-top:35px;font-size:8px;color:#6f6258}
+.invoice-signature>div{width:170px;border-bottom:1px solid #86796f;height:26px}
