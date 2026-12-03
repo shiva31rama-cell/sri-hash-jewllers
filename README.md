@@ -170,6 +170,16 @@ The owner portal includes optional fields for registered business name, trade na
 
 The owner portal now includes a private **Gold desk**. It is not shown on the customer navigation. Owners can create non-tax estimates, attach private item photos, review the calculation breakdown, save bill snapshots, export a CSV and print/save the estimate as PDF.
 
+### Indian Standard references
+
+The public quality guide identifies the following BIS references by scope:
+- **IS 1417:2016** — gold and gold alloys in jewellery/artefacts: fineness and marking.
+- **IS 1418:2009** — gold-content determination by cupellation / Fire Assay.
+- **IS 15820:2024** — general requirements for Assaying and Hallmarking Centres; it supersedes IS 15820:2009.
+- **IS 17278:2019** — refined gold and silver bars for good delivery. This is a bullion reference, not a retail jewellery hallmarking grade.
+
+These are standards for different parts of the jewellery and assay ecosystem. They are not four competing billing formulas, and listing them does not certify this business, its jewellery or its testing equipment.
+
 ### Purity and rate basis
 
 The calculator accepts Touch, fineness in parts per thousand, and supported carat grades. 85 Touch and 87 Touch are supported as custom calculation inputs; they are not represented as BIS hallmark grades. For the commonly used grades, the calculator uses these fineness references: 14K/585, 18K/750, 20K/833, 22K/916, 23K/958, 24KS/995 and 24KF/999.
