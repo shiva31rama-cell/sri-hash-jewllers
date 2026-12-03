@@ -64,7 +64,7 @@ test("registered intra-state tax splits 3 percent into CGST and SGST", () => {
     businessState: "Karnataka",
     businessStateCode: "29"
   };
-  const bill = calculateGoldBill({...base, gstEnabled: true, hsnCode: "7113", placeOfSupply: "Karnataka", placeOfSupplyCode: "29"}, profile);
+  const bill = calculateGoldBill({...base, customerName:"Test Customer", customerAddress:"10 Test Street, Karnataka", deliveryAddress:"10 Test Street, Karnataka", gstEnabled: true, hsnCode: "7113", placeOfSupply: "Karnataka", placeOfSupplyCode: "29"}, profile);
   assert.equal(bill.gstMode, "intra");
   assert.equal(bill.gstCgst, 1382.88);
   assert.equal(bill.gstSgst, 1382.87);
@@ -81,7 +81,7 @@ test("registered inter-state tax is shown as IGST", () => {
     businessState: "Karnataka",
     businessStateCode: "29"
   };
-  const bill = calculateGoldBill({...base, gstEnabled: true, hsnCode: "7113", placeOfSupply: "Andhra Pradesh", placeOfSupplyCode: "37"}, profile);
+  const bill = calculateGoldBill({...base, customerName:"Test Customer", customerAddress:"10 Test Street, Andhra Pradesh", deliveryAddress:"10 Test Street, Andhra Pradesh", gstEnabled: true, hsnCode: "7113", placeOfSupply: "Andhra Pradesh", placeOfSupplyCode: "37"}, profile);
   assert.equal(bill.gstMode, "inter");
   assert.equal(bill.gstCgst, 0);
   assert.equal(bill.gstSgst, 0);
