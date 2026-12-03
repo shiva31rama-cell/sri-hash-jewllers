@@ -35,6 +35,21 @@ test("85 Touch is represented as custom 850 fineness, not a BIS hallmark label",
   assert.match(bill.purityLabel, /custom input/);
 });
 
+test("87 Touch is represented as custom 870 fineness", () => {
+  const bill = calculateGoldBill({...base, purityValue: 87});
+  assert.equal(bill.finenessPpt, 870);
+  assert.match(bill.purityLabel, /custom input/);
+});
+
+test("custom fineness can be entered directly in parts per thousand", () => {
+  const bill = calculateGoldBill({...base, purityMode: "fineness", purityValue: 875});
+  assert.equal(bill.finenessPpt, 875);
+});
+
+test("touch above 100 is rejected", () => {
+  assert.throws(() => calculateGoldBill({...base, purityValue: 101}), /Touch must be between 0 and 100/);
+});
+
 test("a selected-purity rate is not purity-adjusted a second time", () => {
   const bill = calculateGoldBill({...base, rateBasis: "selected_purity", ratePerGram: 9000});
   assert.equal(bill.baseGoldValue, 90000);
