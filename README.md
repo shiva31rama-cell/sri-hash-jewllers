@@ -157,10 +157,59 @@ Until those steps are completed, the owner portal clearly shows that Google revi
 
 The owner portal includes optional fields for registered business name, trade name, GSTIN and registered address. They are blank and not published by default. Add only verified details after the relevant registration is complete. Do not present an unregistered shop as GST-registered, and do not claim hallmark certification unless the relevant product and documentation support the claim.
 
+## Gold Desk and transparent valuation
+
+The owner portal now includes a private **Gold desk**. It is not shown on the customer navigation. Owners can create non-tax estimates, attach private item photos, review the calculation breakdown, save bill snapshots, export a CSV and print/save the estimate as PDF.
+
+### Purity and rate basis
+
+The calculator accepts Touch, fineness in parts per thousand, and supported carat grades. 85 Touch and 87 Touch are supported as custom calculation inputs; they are not represented as BIS hallmark grades. For the commonly used grades, the calculator uses these fineness references: 14K/585, 18K/750, 20K/833, 22K/916, 23K/958, 24KS/995 and 24KF/999.
+
+Two rate bases are supported:
+- `24k999`: the rate entered is the 24K/999 reference rate; the calculator applies the selected fineness factor once.
+- `selected_purity`: the rate entered already corresponds to the selected purity; no second purity adjustment is applied.
+
+The value calculation starts with net gold weight (gross weight less non-gold components). Wastage can be represented as additional gold weight or as a percentage of the base gold value. Making charges can be per net gram, a percentage of gold plus wastage, or a fixed amount. Stone charges, other charges, hallmarking charges and discounts are itemised separately.
+
+### Customer estimator and published rate
+
+The public website includes an optional gold-value estimator. The owner can manually publish a 24K/999 reference rate and the date it was last checked. This is not a live market feed. Customers can also enter their own reference rate and assumptions. The estimator excludes stone value, tax, hallmarking fees, other charges and discounts unless the page explicitly adds them.
+
+### Ten comparison profiles
+
+The owner portal displays ten common pricing approaches to help explain how shops may build a quotation. These are comparison profiles, **not ten official BIS billing formulas**. There is no valid way to guarantee that different shops will produce the same final price if they use different gold rates, net weights, purity readings, wastage, making charges, stone values, discounts or tax treatment. Comparisons are meaningful only when those inputs are the same.
+
+### GST and invoice boundary
+
+The business profile includes optional GST registration fields. GST invoice creation is blocked unless the owner confirms registration and enters a structurally valid GSTIN, registered legal name, registered address, state and state code. The owner must also enter the recipient / supply particulars and an HSN code confirmed for the actual item.
+
+The code uses 3% GST on the total taxable jewellery transaction value and separates intra-state CGST/SGST from inter-state IGST. This is a software implementation rule, not a substitute for classifying the actual goods/supply or checking the current applicable law. Confirm HSN, tax treatment, invoice particulars and accounting treatment with the business's tax adviser before issuing a tax invoice. Until the registration fields are completed, the system creates a clearly labelled **non-tax estimate**, not a GST invoice.
+
+Bill numbers use separate financial-year series for estimates and tax invoices. Issued records are retained; an owner can mark a record VOID rather than silently deleting it. The saved bill is recalculated on the server, not trusted from client-side totals.
+
+### Purity testing and customer safety
+
+- A website calculation is not a purity test, assay report, hallmark or certificate.
+- A BIS hallmark and HUID should be checked on the actual jewellery item. HUID verification is available through the BIS Care App.
+- XRF is a non-destructive surface screening method; a surface result may not represent the complete article.
+- Fire Assay / cupellation is a destructive sampling method and should be arranged through an appropriate recognised testing centre.
+- Do not attempt chemical or destructive purity tests at home. Use suitable weighing equipment and request a detailed invoice showing gross weight, non-gold deductions, net gold weight, purity, rate basis and each charge.
+- Only enter HUID after checking the physical hallmark. The owner-entered HUID field does not verify a hallmark.
+
+### Automated calculation tests
+
+Run the gold calculation tests locally:
+
+```bash
+node --test scripts/gold-calculation.test.mjs
+```
+
+The GitHub Actions workflow runs these tests, checks the new JS modules and applies all D1 migrations to a temporary SQLite database.
+
 ## Important limits / current integration state
 
 - The free Cloudflare tier has request, database and object-storage allowances. They are not unlimited. Monitor usage in the Cloudflare dashboard.
 - Booking confirmation is manual. The website does not automatically block pending requests for the same time.
 - Email/SMS/WhatsApp message sending is not automated. WhatsApp is offered as a direct contact option.
 - Google review import is not connected until the owner completes API approval and OAuth setup.
-- GST invoices, POS, inventory accounting, live gold-rate feed, online payments and shipping integrations are intentionally not enabled by default. They should be added only when the business confirms the real operating process and any applicable registrations.
+- POS, inventory accounting, live gold-rate feed, online payments and shipping integrations are not included. Gold estimates are available in the owner portal; GST tax-invoice creation remains locked until the owner completes and confirms the required registration and invoice details. The public gold estimator uses only a manually published reference rate.
