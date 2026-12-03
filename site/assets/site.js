@@ -171,7 +171,7 @@ function setMinBookingDate() {
   date.min = localDate;
   date.value = localDate;
 }
-async async function submitBooking(event) {
+async function submitBooking(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const button = $('button[type="submit"]', form);
@@ -193,7 +193,7 @@ async async function submitBooking(event) {
     button.firstElementChild.textContent = "Send appointment request";
   }
 }
-async async function submitFeedback(event) {
+async function submitFeedback(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const button = $('button[type="submit"]', form);
