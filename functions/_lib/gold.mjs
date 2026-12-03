@@ -23,6 +23,7 @@ function validateTaxDetails(input,profile,taxableValue){
   if(!profile.gstRegistered||!GSTIN_PATTERN.test(gstin))throw new Error("GST billing is locked until the owner confirms registration and configures a valid GSTIN.");
   if(!clean(profile.registeredBusinessName,180)||!clean(profile.registeredAddress,500)||!clean(profile.businessState,80)||!/^\d{2}$/.test(supplierStateCode))
     throw new Error("Complete the registered legal name, registered address, state and state code in Business profile first.");
+  if (gstin.slice(0, 2) !== supplierStateCode) throw new Error("The supplier GSTIN prefix must match the registered business state code.");
   const customerName=clean(input.customerName,120),customerAddress=clean(input.customerAddress,500);
   const customerGstin=clean(input.customerGstin,15).toUpperCase(),deliveryAddress=clean(input.deliveryAddress,500);
   const hsnCode=clean(input.hsnCode,8),quantity=amount(input.quantity===undefined?1:input.quantity,"quantity",100000);
