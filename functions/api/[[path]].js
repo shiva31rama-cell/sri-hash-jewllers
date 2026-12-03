@@ -467,7 +467,10 @@ export async function onRequest(context) {
         const from = clean(url.searchParams.get("from"),10) || new Date(Date.now()-29*86400000).toISOString().slice(0,10);
         const to = clean(url.searchParams.get("to"),10) || new Date().toISOString().slice(0,10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail("Invalid date range.");
-        const [rows, visitorCount] = await Promise.all([\n          env.DB.prepare("SELECT day,event_type,target_id,event_count FROM analytics_daily WHERE day BETWEEN ? AND ? ORDER BY day,event_type").bind(from,to).all(),\n          env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM analytics_visitors WHERE day BETWEEN ? AND ?").bind(from,to).first()\n        ]);
+        const [rows, visitorCount] = await Promise.all([
+          env.DB.prepare("SELECT day,event_type,target_id,event_count FROM analytics_daily WHERE day BETWEEN ? AND ? ORDER BY day,event_type").bind(from,to).all(),
+          env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM analytics_visitors WHERE day BETWEEN ? AND ?").bind(from,to).first()
+        ]);
         const totals = {};
         const byDay = {};
         const topProducts = {};
