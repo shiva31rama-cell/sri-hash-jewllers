@@ -647,7 +647,7 @@ async function handleRequest({ request, env }) {
         ? "Google Business Profile credentials are configured. Use Sync now to verify the connection and refresh reviews."
         : "Connect a verified Google Business Profile, obtain API access and owner OAuth consent, then add the five GOOGLE_* secrets listed in the README. Google does not provide reviewer phone numbers or private contact details.";
       let averageRating = null;
-      let totalReviewCount = 0;
+      let totalReviewCount = null;
       let importedCount = null;
       let syncedAt = "";
       if (url.searchParams.get("sync") === "true") {
