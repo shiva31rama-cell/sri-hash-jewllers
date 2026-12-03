@@ -93,8 +93,12 @@
 
         <section class="tab-panel" id="tab-feedback">
           <div class="page-heading"><div><p class="eyebrow">Customer voice</p><h1>Feedback & reviews</h1><p class="muted">Review private website feedback. Publish only when the customer gave permission.</p></div></div>
-          <div class="notice-box"><strong>Google reviews</strong><span>This screen manages feedback submitted on this website. Google reviews are managed through your official Google Business Profile; the configured button sends customers to Google.</span></div>
-          <div class="toolbar"><select id="feedbackStatusFilter"><option value="all">All feedback</option><option value="pending">Needs review</option><option value="published">Published</option><option value="rejected">Rejected</option></select></div>
+          <div class="panel google-review-panel">
+            <div class="panel-heading"><div><span class="eyebrow">Google Business Profile</span><h2>Google reviews</h2></div><button class="secondary-button" id="syncGoogleReviews">Refresh Google reviews ↻</button></div>
+            <div id="googleReviewSummary" class="google-review-summary"><div class="empty-state">Review information will load when you open this section.</div></div>
+            <div id="googleReviewList" class="google-review-list"></div>
+          </div>
+          <div class="toolbar" style="margin-top:15px"><select id="feedbackStatusFilter"><option value="all">All website feedback</option><option value="pending">Needs review</option><option value="published">Published</option><option value="rejected">Rejected</option></select></div>
           <div class="panel"><div id="feedbackList" class="feedback-list"></div></div>
         </section>
 
