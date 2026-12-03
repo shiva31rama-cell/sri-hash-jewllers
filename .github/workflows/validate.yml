@@ -29,8 +29,15 @@ jobs:
           node --input-type=module --check < "functions/api/[[path]].js"
           node --input-type=module --check < functions/_lib/auth.js
           node --input-type=module --check < functions/_lib/http.js
+          node --check functions/_lib/gold.mjs
+          node --check site/assets/gold-math.js
           node --check site/assets/site.js
+          node --check site/admin/gold-desk.js
           node --check site/admin/admin.js
+          node --check scripts/gold-calculation.test.mjs
+
+      - name: Run gold calculation tests
+        run: node --test scripts/gold-calculation.test.mjs
 
       - name: Apply database migrations to a test SQLite database
         run: |
@@ -39,6 +46,7 @@ jobs:
           import sqlite3
 
           database = sqlite3.connect(":memory:")
+          database.execute("PRAGMA foreign_keys = ON")
           for migration in sorted(pathlib.Path("migrations").glob("*.sql")):
               database.executescript(migration.read_text(encoding="utf-8"))
               print(f"Applied {migration}")
