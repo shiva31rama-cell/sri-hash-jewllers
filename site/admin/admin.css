@@ -116,3 +116,7 @@
 :root[data-theme="dark"] .gold-tax-panel,:root[data-theme="dark"] .gold-live-box,:root[data-theme="dark"] .gold-bill-preview{background:#302a21;border-color:#5a4c37}
 :root[data-theme="dark"] .theme-toggle{background:#24211c;color:#eee8dc;border-color:#494238}
 @media(max-width:740px){.gold-photo-preview{grid-template-columns:repeat(3,minmax(0,1fr))}.invoice-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-toggle span{display:none}}
+
+.nav-group{display:grid;gap:2px;margin:0 0 9px}
+.nav-group-title{font-size:7px;letter-spacing:.2em;color:#8e8372;padding:8px 12px 4px;font-weight:700}
+@media(max-width:740px){.nav-group{display:contents}.nav-group-title{display:none}}
