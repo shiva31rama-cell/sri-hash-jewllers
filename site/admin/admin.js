@@ -1,7 +1,8 @@
 const $ = (selector,root=document)=>root.querySelector(selector);
 const $$ = (selector,root=document)=>[...root.querySelectorAll(selector)];
 let data={settings:{},products:[],services:[],locations:[],bookings:[],feedback:[]};
-let currentTab="overview";\nlet googleReviewsLoaded=false;
+let currentTab="overview";
+let googleReviewsLoaded=false;
 function esc(value=""){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(message){const el=$("#adminToast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600);}
 async function api(path,options={}) {
@@ -16,6 +17,7 @@ function setTab(tab) {
   $$(".side-link").forEach(button=>button.classList.toggle("active",button.dataset.tab===tab));
   $("#pageTitle").textContent=tab==="analytics"?"Reports":tab==="settings"?"Business settings":tab==="feedback"?"Feedback & reviews":tab.charAt(0).toUpperCase()+tab.slice(1);
   $("#sidebar").classList.remove("open");
+  if(tab==="feedback" && !googleReviewsLoaded) loadGoogleReviews();
 }
 function formDataObject(form){return Object.fromEntries(new FormData(form).entries());}
 function csvDownload(name,rows) {
@@ -36,7 +38,8 @@ async function loadData() {
 function renderOverview() {
   api("admin/overview").then(summary=>{
     $("#statGrid").innerHTML=[
-      ["Website page views",summary.pageViews,"Aggregate views recorded"],
+      ["Website page views",summary.pageViews,"Aggregate page views"],
+      ["Unique browsers",summary.uniqueBrowsers,"Opt-in estimate, not people"],
       ["Catalogue items",summary.products,"All saved catalogue entries"],
       ["Booking requests",summary.bookings,"All submitted requests"],
       ["Awaiting attention",summary.openBookings+summary.pendingFeedback,"Open bookings + feedback"]
@@ -181,8 +184,8 @@ async function runAnalytics() {
   const from=$("#reportFrom").value,to=$("#reportTo").value;
   try{
     const report=await api("admin/analytics?from="+encodeURIComponent(from)+"&to="+encodeURIComponent(to));
-    const labels=[["page_view","Page views"],["product_view","Product views"],["whatsapp_click","WhatsApp clicks"],["booking_submit","Booking requests"],["google_review_click","Google review clicks"],["map_click","Map clicks"]];
-    $("#analyticsTotals").innerHTML=labels.map(([key,label])=>`<article class="stat-card"><span>${label}</span><strong>${Number(report.totals[key]||0)}</strong><small>${esc(from)} → ${esc(to)}</small></article>`).join("");
+    const labels=[["page_view","Page views",report.totals.page_view],["visitors","Unique browsers",report.visitors],["product_view","Product views",report.totals.product_view],["whatsapp_click","WhatsApp clicks",report.totals.whatsapp_click],["booking_submit","Booking requests",report.totals.booking_submit],["google_review_click","Google review clicks",report.totals.google_review_click],["map_click","Map clicks",report.totals.map_click]];
+    $("#analyticsTotals").innerHTML=labels.map(([key,label,value])=>`<article class="stat-card"><span>${label}</span><strong>${Number(value||0)}</strong><small>${key==="visitors"?"Opt-in browsers, not unique people":esc(from)+" → "+esc(to)}</small></article>`).join("");
     const names=new Map(data.products.map(p=>[p.id,p.name]));
     $("#analyticsProducts").innerHTML=report.topProducts.length?report.topProducts.map(p=>`<div class="list-row"><div><strong>${esc(names.get(p.productId)||"Removed catalogue item")}</strong><small>Catalogue detail views</small></div><span class="row-value">${p.count} views</span></div>`).join(""):'<div class="empty-state">No product views in this date range.</div>';
   }catch(e){toast(e.message);}
