@@ -81,12 +81,16 @@ function shell() {
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><div class="owner-pill"><span class="owner-avatar">SH</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar">SH</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
     </div>`;
   root.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.page)));
   $("#logout-button").addEventListener("click", logout);
+  const themeButton=$("#admin-theme-toggle");
+  const applyTheme=theme=>{document.documentElement.dataset.theme=theme;localStorage.setItem("sri-hash-admin-theme",theme);};
+  applyTheme(localStorage.getItem("sri-hash-admin-theme")||"light");
+  themeButton?.addEventListener("click",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
 }
 async function loadData() {
   const [dashboard, profile, products, services, locations] = await Promise.all([
