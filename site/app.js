@@ -24,7 +24,14 @@ function showToast(message) {
   clearTimeout(showToast.timer); showToast.timer=setTimeout(()=>toast.classList.remove("show"),2800);
 }
 async function postTrack(event,target="") {
-  try { await fetch("/api/track",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({event,target})}); } catch {}
+  let visitorId="";
+  try {
+    if(localStorage.getItem("shj_analytics_consent")==="yes") {
+      visitorId=localStorage.getItem("shj_visitor_id")||crypto.randomUUID();
+      localStorage.setItem("shj_visitor_id",visitorId);
+    }
+  } catch {}
+  try { await fetch("/api/track",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({event,target,visitorId})}); } catch {}
 }
 function setText(selector,value) { const el=$(selector); if(el && value) el.textContent=value; }
 function applySettings(settings) {
@@ -41,6 +48,9 @@ function applySettings(settings) {
   setText("#contactHours",s.openingHours);
   setText("#footerTagline",s.tagline || "Jewellery that feels like yours.");
   setText("#year",String(new Date().getFullYear()));
+  const alternatePhone=phoneDigits(s.alternatePhone);
+  const alternateWrap=$("#alternatePhoneWrap");
+  if(alternateWrap && alternatePhone){alternateWrap.hidden=false;const alt=$("#alternatePhoneLink");alt.href="tel:"+(s.alternatePhone.startsWith("+")?alternatePhone:"91"+alternatePhone);alt.textContent=s.alternatePhone.startsWith("+")?s.alternatePhone:"+91 "+s.alternatePhone;}
   const phone=phoneDigits(s.phone);
   if(phone) {
     const formatted = s.phone.startsWith("+") ? s.phone : "+91 " + s.phone;
@@ -115,6 +125,17 @@ function renderServices() {
   const select=$("#bookingService");
   select.innerHTML='<option value="">Choose a service</option>'+services.map(s=>`<option value="${escapeHtml(s.id)}" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join("")+'<option value="general">General enquiry / consultation</option>';
 }
+function renderLocations() {
+  const grid=$("#locationGrid");
+  const locations=(state.locations||[]).filter(location=>location.status!=="archived");
+  if(!grid)return;
+  grid.hidden=!locations.length;
+  if(!locations.length){grid.innerHTML="";return;}
+  grid.innerHTML=locations.map(location=>{
+    const mapUrl=safeExternalUrl(location.mapUrl) || (location.address ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(location.address) : "");
+    return `<article class="location-card"><span class="product-category">SRI HASH · LOCATION</span><h3>${escapeHtml(location.label)}</h3>${location.address?`<p>${escapeHtml(location.address)}</p>`:""}${location.hours?`<small>${escapeHtml(location.hours)}</small>`:""}<div>${location.phone?`<a href="tel:${escapeHtml(phoneDigits(location.phone))}">Call location ↗</a>`:""}${mapUrl?`<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Directions ↗</a>`:""}</div></article>`;
+  }).join("");
+}
 function renderFeedback() {
   const wall=$("#feedbackWall"), items=state.feedback||[];
   if(!items.length) { wall.hidden=true; return; }
@@ -132,7 +153,7 @@ async function loadPublicData() {
     applySettings(fallbackSettings);
     showToast("Live business information is not connected yet.");
   }
-  renderFilters(); renderProducts(); renderServices(); renderFeedback();
+  renderFilters(); renderProducts(); renderServices(); renderLocations(); renderFeedback();
 }
 function localToday() {
   const now=new Date(); const local=new Date(now.getTime()-now.getTimezoneOffset()*60000);
@@ -171,7 +192,25 @@ async function handleFeedback(event) {
   } catch(error) { message.className="form-message error"; message.textContent=error.message; }
   finally { button.disabled=false; button.innerHTML='Submit feedback <span>↗</span>'; }
 }
+function initAnalyticsConsent() {
+  const banner=$("#analyticsConsent");
+  const preference=(()=>{try{return localStorage.getItem("shj_analytics_consent");}catch{return "no-storage";}})();
+  banner.hidden=preference==="yes"||preference==="no";
+  $("#acceptAnalytics").addEventListener("click",()=>{
+    try{localStorage.setItem("shj_analytics_consent","yes");localStorage.setItem("shj_visitor_id",crypto.randomUUID());}catch{}
+    banner.hidden=true;postTrack("page_view",location.pathname);showToast("Anonymous visitor counting enabled.");
+  });
+  $("#declineAnalytics").addEventListener("click",()=>{
+    try{localStorage.setItem("shj_analytics_consent","no");localStorage.removeItem("shj_visitor_id");}catch{}
+    banner.hidden=true;showToast("Optional analytics declined.");
+  });
+  $("#changeAnalyticsConsent").addEventListener("click",()=>{
+    try{localStorage.removeItem("shj_analytics_consent");localStorage.removeItem("shj_visitor_id");}catch{}
+    banner.hidden=false;banner.scrollIntoView({behavior:"smooth",block:"end"});
+  });
+}
 function initInteractions() {
+  initAnalyticsConsent();
   const menu=$("#menuToggle"), nav=$("#mainNav");
   menu.addEventListener("click",()=>{const open=nav.classList.toggle("open");menu.setAttribute("aria-expanded",String(open));});
   $$("#mainNav a").forEach(link=>link.addEventListener("click",()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false");}));
