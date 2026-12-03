@@ -18,6 +18,7 @@ function setTab(tab) {
   $("#pageTitle").textContent=tab==="analytics"?"Reports":tab==="settings"?"Business settings":tab==="feedback"?"Feedback & reviews":tab.charAt(0).toUpperCase()+tab.slice(1);
   $("#sidebar").classList.remove("open");
   if(tab==="feedback" && !googleReviewsLoaded) loadGoogleReviews();
+  if(tab==="gold") {loadGoldBills();updateGoldTaxControls();updatePublishedRateSummary();calculateAdminGold();}
 }
 function formDataObject(form){return Object.fromEntries(new FormData(form).entries());}
 function csvDownload(name,rows) {
@@ -169,12 +170,181 @@ function renderFeedback() {
 }
 function populateSettings() {
   const form=$("#settingsForm");Object.entries(data.settings||{}).forEach(([key,value])=>{const field=form.elements.namedItem(key);if(!field)return;if(field.type==="checkbox")field.checked=Boolean(value);else field.value=value??"";});
+  updatePublishedRateSummary();
 }
 async function saveSettings(event) {
   event.preventDefault();const form=event.currentTarget,feedback=$("#settingsFeedback"),values=formDataObject(form);
   values.showBusinessIdentifiers=form.elements.showBusinessIdentifiers.checked;
+  values.gstRegistered=form.elements.gstRegistered.checked;
+  values.publicGoldEstimatorEnabled=form.elements.publicGoldEstimatorEnabled.checked;
   try{await api("admin/settings",{method:"PUT",body:JSON.stringify(values)});feedback.textContent="Business settings saved.";feedback.style.color="#527052";await loadData();toast("Website information updated.");}
   catch(e){feedback.textContent=e.message;feedback.style.color="#a13c3c";}
+}
+function moneyINR(value){return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0);}
+function goldFormValues(){
+  const form=$("#goldBillForm"),v=formDataObject(form);
+  v.gstEnabled=form.elements.gstEnabled.checked;
+  v.gstMode=form.elements.gstMode.value;
+  return v;
+}
+function calculateAdminGold(){
+  const form=$("#goldBillForm");if(!form)return null;
+  const v=goldFormValues();
+  const gross=Number(v.grossWeight),nonGold=Number(v.nonGoldWeight),net=gross-nonGold;
+  const purity=Number(v.purityValue),mode=v.purityMode;
+  const karatGrades={14:585,18:750,20:833,22:916,23:958,24:999};
+  const fineness=mode==="touch"?purity*10:mode==="karat"?(karatGrades[purity]||purity/24*999):purity;
+  const rate=Number(v.ratePerGram),factor=v.rateBasis==="24k999"?fineness/999:1;
+  const base=net>0&&rate>0&&fineness>0?net*rate*factor:0;
+  const wastagePct=Number(v.wastagePercent)||0;
+  let wastageWeight=0,wastageValue=0;
+  if(v.wastageMode==="weight_pct"){wastageWeight=net*wastagePct/100;wastageValue=wastageWeight*rate*factor;}
+  if(v.wastageMode==="value_pct")wastageValue=base*wastagePct/100;
+  const makingInput=Number(v.makingInput)||0;
+  let making=0;
+  if(v.makingMethod==="per_gram")making=makingInput*net;
+  if(v.makingMethod==="percent")making=(base+wastageValue)*makingInput/100;
+  if(v.makingMethod==="flat")making=makingInput;
+  const stone=Number(v.stoneCharges)||0,other=Number(v.otherCharges)||0,hallmark=Number(v.hallmarkingCharges)||0,discount=Number(v.discountAmount)||0;
+  const beforeDiscount=base+wastageValue+making+stone+other+hallmark;
+  const taxable=Math.max(0,beforeDiscount-discount);
+  const settings=data.settings||{};
+  const validGstin=/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(settings.gstin||""));
+  const gstAvailable=Boolean(settings.gstRegistered&&validGstin);
+  const gstEnabled=Boolean(v.gstEnabled&&gstAvailable);
+  const gst=gstEnabled?taxable*0.03:0;
+  const total=taxable+gst;
+  const valid=gross>0&&net>0&&net<=gross&&fineness>0&&fineness<=1000&&rate>0&&[wastagePct,makingInput,stone,other,hallmark,discount].every(n=>Number.isFinite(n)&&n>=0)&&discount<=beforeDiscount;
+  const values={gross,nonGold,net,fineness,rate,base,wastageWeight,wastageValue,making,stone,other,hallmark,discount,taxable,gst,total,valid,gstAvailable,gstEnabled,factor};
+  $("#goldLiveGrandTotal").textContent=moneyINR(valid?total:0);
+  $("#goldLiveBreakdown").innerHTML=[
+    ["Net gold weight",valid?net.toFixed(3)+" g":"—"],
+    ["Fineness",valid?Math.round(fineness)+" / 1000":"—"],
+    ["Gold value",valid?moneyINR(base):"—"],
+    ["Wastage value",valid?moneyINR(wastageValue):"—"],
+    ["Making",valid?moneyINR(making):"—"],
+    ["GST / total",valid?moneyINR(gst)+" / "+moneyINR(total):"—"]
+  ].map(([label,value])=>`<div><span>${label}</span><b>${esc(value)}</b></div>`).join("");
+  $("#goldLiveMethod").textContent=!valid?"Check weight, purity, rate and charge values.":(v.rateBasis==="24k999"?"Purity adjusted against 24K / 999 reference rate. ":"Rate entered is assumed to match the selected purity. ")+(gstEnabled?"GST is included.":"No GST has been added.")+" Fine-gold content: "+(net*fineness/1000).toFixed(3)+" g.";
+  renderGoldProfiles(values,v);
+  const save=$("#saveGoldBill");
+  save.textContent=gstEnabled?"Create GST invoice":"Save estimate";
+  return values;
+}
+function renderGoldProfiles(c,v){
+  const mount=$("#goldProfiles");if(!mount)return;
+  if(!c.valid){mount.innerHTML='<div class="empty-state">Enter a valid rate and weight to compare methods.</div>';return;}
+  const perGram=Number(v.makingInput||0)*c.net;
+  const percent=(c.base+c.wastageValue)*Number(v.makingInput||0)/100;
+  const flat=Number(v.makingInput||0);
+  const weightWastage=c.wastageWeight*c.rate*c.factor;
+  const valueWastage=c.base*Number(v.wastagePercent||0)/100;
+  const selectedMaking=v.makingMethod==="per_gram"?perGram:v.makingMethod==="percent"?percent:flat;
+  const selectedWastage=v.wastageMode==="weight_pct"?weightWastage:v.wastageMode==="value_pct"?valueWastage:0;
+  const profiles=[
+    ["01","Gold metal only","Net gold × purity-adjusted rate",c.base],
+    ["02","Gold + making per gram","Base gold + making × net grams",c.base+perGram],
+    ["03","Gold + percentage making","Base gold + selected %",c.base+percent],
+    ["04","Gold + fixed making","Base gold + fixed making fee",c.base+flat],
+    ["05","Gold + wastage by weight","Extra gold weight × matching rate",c.base+weightWastage],
+    ["06","Gold + wastage by value","Base gold × wastage %",c.base+valueWastage],
+    ["07","Weight wastage + making / g","Base + weight wastage + making / g",c.base+weightWastage+perGram],
+    ["08","Value wastage + % making","Base + value wastage + percentage making",c.base+valueWastage+percent],
+    ["09","Design-inclusive quotation","Base + selected making + stone + other",c.base+selectedMaking+c.stone+c.other],
+    ["10","Full transparent quote","All selected charges − discount + applicable GST",c.base+selectedWastage+selectedMaking+c.stone+c.other+c.hallmark-c.discount+c.gst]
+  ];
+  mount.innerHTML=profiles.map(([number,name,formula,total])=>`<div class="gold-profile-row"><div class="gold-profile-index">${number}</div><div class="gold-profile-copy"><strong>${esc(name)}</strong><small>${esc(formula)}</small></div><b>${moneyINR(Math.max(0,total))}</b></div>`).join("")+'<p class="small muted">These models are comparison examples, not legally prescribed or BIS-standard bill methods. Comparing shops requires the same verified rate, purity, weight, wastage, making, extras, discount and tax treatment.</p>';
+}
+function updateGoldTaxControls(){
+  const enabled=$("#goldGstEnabled"),options=$("#goldTaxOptions"),status=$("#goldGstStatus");
+  const settings=data.settings||{},valid=/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(settings.gstin||""));
+  const available=Boolean(settings.gstRegistered&&valid);
+  enabled.disabled=!available;
+  if(!available){enabled.checked=false;options.hidden=true;status.textContent="GST billing is locked. Complete the business registration settings with an active GSTIN and confirm GST registration first.";}
+  else {options.hidden=!enabled.checked;status.textContent=enabled.checked?"GST is enabled for this bill. The system will calculate 3% on the total taxable jewellery value.":"GST registration is marked as active. Estimates remain non-tax until you enable GST for this bill.";}
+  const rate=settings.goldRate24k999;
+  $("#goldPublicRateSummary").textContent=settings.publicGoldEstimatorEnabled&&Number(rate)>0?moneyINR(rate)+" per gram · 24K / 999 · Updated "+(settings.goldRateUpdatedAt||"date not entered"):"No public gold rate configured.";
+}
+function updatePublishedRateSummary(){if($("#goldPublicRateSummary"))updateGoldTaxControls();}
+async function loadGoldBills(){
+  const mount=$("#goldBillHistory");if(!mount)return;
+  mount.innerHTML='<div class="empty-state">Loading saved gold bills…</div>';
+  try{
+    const result=await api("admin/gold-bills");
+    mount.innerHTML=result.bills.length?`<table class="data-table"><thead><tr><th>Bill number</th><th>Customer / item</th><th>Weight & purity</th><th>Amount</th><th>Type / status</th><th>Actions</th></tr></thead><tbody>${result.bills.map(b=>`<tr><td><strong>${esc(b.bill_number)}</strong><small>${formatDate(b.created_at)}</small></td><td>${esc(b.customer_name||"Walk-in customer")}<small>${esc(b.item_name)}</small></td><td>${Number(b.net_gold_weight).toFixed(3)} g<small>${esc(b.purity_label)}</small></td><td><strong>${moneyINR(b.grand_total)}</strong></td><td><span class="status-pill ${b.status==="void"?"void":"active"}">${esc(b.bill_type.replace("_"," "))} · ${esc(b.status)}</span></td><td><div class="row-actions"><button class="text-action" data-view-gold-bill="${esc(b.id)}">View / Print</button>${b.status!=="void"?'<button class="text-action danger" data-void-gold-bill="'+esc(b.id)+'">Void</button>':""}</div></td></tr>`).join("")}</tbody></table>`:'<div class="empty-state">No estimates or invoices saved yet.</div>';
+    $("[data-view-gold-bill]").forEach(btn=>btn.addEventListener("click",()=>viewGoldBill(btn.dataset.viewGoldBill)));
+    $("[data-void-gold-bill]").forEach(btn=>btn.addEventListener("click",()=>voidGoldBill(btn.dataset.voidGoldBill)));
+  }catch(e){mount.innerHTML='<div class="empty-state">'+esc(e.message)+'</div>';}
+}
+async function saveGoldBill(event){
+  event.preventDefault();
+  const form=event.currentTarget,button=$("#saveGoldBill"),feedback=$("#goldBillFeedback");
+  const local=calculateAdminGold();
+  if(!local?.valid){feedback.textContent="Correct the calculation inputs before saving.";return;}
+  const values=goldFormValues();
+  button.disabled=true;feedback.textContent="Preparing your saved estimate…";
+  try{
+    const file=$("#goldBillPhoto").files[0];
+    if(file){const uploadForm=new FormData();uploadForm.append("file",file);uploadForm.append("folder","catalogue");const uploaded=await api("admin/media",{method:"POST",body:uploadForm});values.imageUrl=uploaded.url;form.elements.imageUrl.value=uploaded.url;}
+    const result=await api("admin/gold-bills",{method:"POST",body:JSON.stringify(values)});
+    feedback.textContent="Saved as "+result.bill.billNumber+".";
+    toast("Gold estimate saved.");
+    await loadGoldBills();
+    renderGoldBillPreview(result.bill);
+  }catch(e){feedback.textContent=e.message;feedback.style.color="#a13c3c";}
+  finally{button.disabled=false;}
+}
+function renderGoldBillPreview(b){
+  const preview=$("#goldBillPreview");
+  const row=(label,value)=>`<div class="invoice-line"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+  preview.hidden=false;
+  preview.innerHTML=`<div class="invoice-toolbar"><strong>${esc(b.billNumber)}</strong><div><button class="secondary-button" id="closeGoldBillPreview">Close</button><button class="primary-button" id="printGoldBill">Print / Save PDF</button></div></div>
+    <article class="invoice-paper">
+      <header class="invoice-head"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>${esc(b.businessName||"SRI HASH Jewellers")}</h2><p>${esc(b.businessAddress||"Business address not configured")}</p>${b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':""}</div><div class="invoice-meta"><strong>${b.billType==="tax_invoice"?"TAX INVOICE":"GOLD VALUATION ESTIMATE"}</strong><span>${esc(b.billNumber)}</span><small>${formatDate(b.generatedAt)}</small><span class="status-pill ${b.status==="void"?"void":"active"}">${esc(b.status||"issued")}</span></div></header>
+      <div class="invoice-customer"><div><span>CUSTOMER</span><strong>${esc(b.customerName||"Walk-in customer")}</strong><small>${esc(b.customerPhone||"")}</small></div><div><span>ITEM</span><strong>${esc(b.itemName)}</strong><small>${esc(b.description||"")}</small></div></div>
+      ${b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item photo">':""}
+      <div class="invoice-section-title">GOLD DETAILS</div>
+      ${row("Gross weight",Number(b.grossWeight).toFixed(3)+" g")}
+      ${row("Non-gold weight",Number(b.nonGoldWeight).toFixed(3)+" g")}
+      ${row("Net precious-metal weight",Number(b.netGoldWeight).toFixed(3)+" g")}
+      ${row("Purity / fineness",b.purityLabel+" · "+Number(b.finenessPpt).toFixed(1)+" parts per thousand")}
+      ${row("Approx. fine-gold content",Number(b.fineGoldContent).toFixed(3)+" g")}
+      ${row("Rate basis",b.rateBasis==="24k999"?"24K / 999 reference":"Rate for selected purity")}
+      ${row("Rate per gram",moneyINR(b.ratePerGram))}
+      <div class="invoice-section-title">PRICE BREAKDOWN</div>
+      ${row("Gold metal value",moneyINR(b.baseGoldValue))}
+      ${row("Wastage value",moneyINR(b.wastageValue))}
+      ${row("Making charges",moneyINR(b.makingValue))}
+      ${row("Stone charges",moneyINR(b.stoneCharges))}
+      ${row("Other charges",moneyINR(b.otherCharges))}
+      ${row("Hallmarking charges",moneyINR(b.hallmarkingCharges))}
+      ${row("Discount", "− "+moneyINR(b.discountAmount))}
+      ${row("Taxable transaction value",moneyINR(b.taxableValue))}
+      ${b.gstEnabled?row(b.gstMode==="inter"?"IGST 3%":"CGST 1.5% + SGST 1.5%",moneyINR(b.gstAmount)):""}
+      <div class="invoice-total"><span>${b.gstEnabled?"INVOICE TOTAL":"ESTIMATED TOTAL"}</span><strong>${moneyINR(b.grandTotal)}</strong></div>
+      ${b.huid?row("HUID (owner-entered)",b.huid):""}
+      <p class="invoice-disclaimer">${b.billType==="tax_invoice"?"Tax invoice generated using the GST registration details configured by the owner. Verify all legal and tax details before issue.":"This is a non-tax estimate, not a GST tax invoice, proof of assay, hallmark certificate, stock confirmation or guaranteed final selling price. Final weight, purity, market rate, making charges, availability and statutory treatment must be verified before sale."}</p>
+      ${b.notes?'<p class="invoice-notes"><strong>Notes:</strong> '+esc(b.notes)+'</p>':""}
+      <footer class="invoice-footer">SRI HASH Jewellers · Generated from the private owner portal</footer>
+    </article>`;
+  preview.scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function viewGoldBill(id){
+  try{const result=await api("admin/gold-bills/"+encodeURIComponent(id));renderGoldBillPreview(result.bill);}
+  catch(e){toast(e.message);}
+}
+async function voidGoldBill(id){
+  if(!confirm("Mark this gold bill as VOID? The record will be retained in history."))return;
+  try{await api("admin/gold-bills/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status:"void"})});await loadGoldBills();toast("Bill marked void.");}
+  catch(e){toast(e.message);}
+}
+function printGoldBill(){
+  document.body.classList.add("printing");
+  window.print();
+  setTimeout(()=>document.body.classList.remove("printing"),1000);
+}
+function exportGoldBills(){
+  api("admin/gold-bills").then(result=>csvDownload("sri-hash-gold-bills.csv",[["Bill number","Type","Status","Customer","Phone","Item","Net weight","Purity","Grand total","Created"],...result.bills.map(b=>[b.bill_number,b.bill_type,b.status,b.customer_name,b.customer_phone,b.item_name,b.net_gold_weight,b.purity_label,b.grand_total,b.created_at])] )).catch(e=>toast(e.message));
 }
 function defaultReportRange() {
   const today=new Date(),from=new Date(today.getTime()-29*86400000),fmt=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10);};
@@ -205,6 +375,16 @@ function bind() {
   $("#bookingSearch").addEventListener("input",renderBookings);$("#bookingStatusFilter").addEventListener("change",renderBookings);
   $("#feedbackStatusFilter").addEventListener("change",renderFeedback);
   $("#settingsForm").addEventListener("submit",saveSettings);
+  $("#goldBillForm").addEventListener("submit",saveGoldBill);
+  $("#goldBillForm").addEventListener("input",calculateAdminGold);
+  $("#goldBillForm").addEventListener("change",calculateAdminGold);
+  $("#goldGstEnabled").addEventListener("change",updateGoldTaxControls);
+  $("#goldPurityMode").addEventListener("change",()=>{const field=$("#goldPurityValue");field.value=$("#goldPurityMode").value==="touch"?"91.6":$("#goldPurityMode").value==="karat"?"22":"916";calculateAdminGold();});
+  $("#goldBillPhoto").addEventListener("change",()=>{if($("#goldBillPhoto").files[0])$("#goldLiveMethod").textContent="Photo selected. It will be uploaded securely when you save the estimate.";});
+  $("#refreshGoldBills").addEventListener("click",loadGoldBills);
+  $("#exportGoldBills").addEventListener("click",exportGoldBills);
+  $("#goldBillPreview").addEventListener("click",e=>{if(e.target.id==="printGoldBill")printGoldBill();if(e.target.id==="closeGoldBillPreview"){$("#goldBillPreview").hidden=true;document.body.classList.remove("printing");}});
+  $("#goldBillForm").addEventListener("reset",()=>setTimeout(()=>{calculateAdminGold();updateGoldTaxControls();},0));
   $("#exportBookings").addEventListener("click",()=>csvDownload("sri-hash-bookings.csv",[["Reference","Customer","Phone","Email","Service","Preferred date","Preferred time","Status","Customer notes","Owner note","Created"],...data.bookings.map(b=>[b.booking_code,b.customer_name,b.phone,b.email,b.service_name,b.preferred_date,b.preferred_time,b.status,b.notes,b.owner_note,b.created_at])]));
   $("#runReport").addEventListener("click",runAnalytics);$("#refreshAnalytics").addEventListener("click",runAnalytics);
   $("#syncGoogleReviews").addEventListener("click",()=>{googleReviewsLoaded=false;loadGoogleReviews();});
