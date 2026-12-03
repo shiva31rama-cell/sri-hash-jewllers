@@ -10,6 +10,7 @@ A customer-facing jewellery business website with a private owner workspace. The
 - Editable jewellery catalogue with categories, descriptions and owner-uploaded product images.
 - Editable services and multiple service areas / locations.
 - Owner-managed public gallery for approved images and short videos.
+- Customer-facing information is organised into clear collection, gold guidance, services, appointment and contact areas with responsive navigation and accessible controls.
 - Appointment request form with a unique reference code.
 - No payment gateway or payment collection. Requests remain **Pending** until an owner contacts the customer and confirms the appointment.
 - Private customer feedback inbox with ratings, comments and optional photo uploads.
@@ -68,7 +69,7 @@ Use the Cloudflare dashboard or Wrangler CLI. Resource creation is a one-time se
 npx wrangler d1 migrations apply sri-hash-jewellers --remote
 ```
 
-The migrations create the initial business profile, editable starter services, one Bhimavaram service-area entry and 21 **reference catalogue records**. The records are not proof of live inventory. Replace their photos and descriptions with owner-approved business content.
+The migrations create the initial business profile, editable starter services, one Bhimavaram service-area entry, 21 **reference catalogue records**, gold billing tables and the private multi-photo bill relation in migration 0005. The records are not proof of live inventory. Replace their photos and descriptions with owner-approved business content.
 
 ## Configure owner authentication
 
