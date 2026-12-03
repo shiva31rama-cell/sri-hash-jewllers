@@ -421,19 +421,44 @@ function bindSettingsForm() {
   form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.gstinPublic=form.elements.gstinPublic.checked;values.gstRegistered=form.elements.gstRegistered.checked;values.publicGoldEstimatorEnabled=form.elements.publicGoldEstimatorEnabled.checked;try{const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});state.profile=result.profile;notify("Business profile updated.");}catch(error){notify(error.message);}});
 }
 function renderReviews() {
-  return `
-    ${pageHeader("REPUTATION","Google reviews","See the Google-review link traffic and, after API approval, connect your official Business Profile reviews.")}
-    <div class="stat-grid"><article class="stat-card"><div class="stat-label">Google review link clicks</div><div class="stat-value" id="review-click-count">—</div><div class="stat-foot">Clicks through this website only</div></article><article class="stat-card"><div class="stat-label">Synced Google reviews</div><div class="stat-value" id="synced-review-count">—</div><div class="stat-foot">Actual reviews imported from Google</div></article></div>
-    <div class="notice warning">A click on “Write a Google review” does not prove that the customer submitted a review. Google does not send that completion event back to this website. This dashboard keeps link-click counts separate from actual imported Google reviews.</div>
-    <section class="panel editor-panel"><h2>Google Business Profile connection</h2><p class="subtle">Automatic review retrieval needs a verified Business Profile, Google Business Profile API access approval, an OAuth 2.0 client and owner-authorised access. It is not enabled yet, so this portal will not invent Google review counts or show sample reviews as real.</p><div class="form-actions"><a class="secondary-btn" href="https://business.google.com/" target="_blank" rel="noopener">Open Google Business Profile ↗</a><a class="secondary-btn" href="https://developers.google.com/my-business/content/prereqs" target="_blank" rel="noopener">Google API access requirements ↗</a></div></section>
-    <section class="panel"><div class="panel-head"><h2>Imported Google reviews</h2><small>Official source only</small></div><div class="panel-body" id="google-review-list"><div class="blank-state">Loading review connection status…</div></div></section>`;
+  return pageHeader("REPUTATION","Google reviews","Review imported Google feedback, see the public Google review link clicks and refresh the connected Business Profile.")+
+    '<div class="stat-grid"><article class="stat-card"><div class="stat-label">Google review link clicks</div><div class="stat-value" id="review-click-count">—</div><div class="stat-foot">Clicks through this website only</div></article><article class="stat-card"><div class="stat-label">Google reviews on profile</div><div class="stat-value" id="synced-review-count">—</div><div class="stat-foot">Total reported by Google, when connected</div></article><article class="stat-card"><div class="stat-label">Average Google rating</div><div class="stat-value" id="google-average-rating">—</div><div class="stat-foot">Google Business Profile rating</div></article></div>'+
+    '<div class="notice warning">A click on “Write a Google review” does not prove a review was submitted. Google does not return that completion event to this website. Google only exposes the public reviewer profile data they share; anonymous reviewers remain anonymous and private contact details are not supplied.</div>'+
+    '<section class="panel editor-panel"><div class="panel-head"><div><h2>Google Business Profile connection</h2><small id="google-sync-status">Checking connection status…</small></div><button class="primary-btn" id="sync-google-reviews" type="button">Sync Google reviews ↻</button></div><p class="subtle" id="google-sync-note">Review sync requires a verified location, Google API access and owner-authorised OAuth credentials.</p><div class="form-actions"><a class="secondary-btn" href="https://business.google.com/" target="_blank" rel="noopener">Open Google Business Profile ↗</a><a class="secondary-btn" href="https://developers.google.com/my-business/content/prereqs" target="_blank" rel="noopener">Google API access requirements ↗</a></div></section>'+
+    '<section class="panel"><div class="panel-head"><div><h2>Imported Google reviews</h2><small id="google-last-sync">Not synced yet</small></div></div><div class="panel-body" id="google-review-list"><div class="blank-state">Loading saved Google reviews…</div></div></section>';
 }
-async function refreshReviews() {
-  const result=await api("admin/reviews");
+function googlePhotoUrl(value) {
+  try { const parsed=new URL(String(value||"")); return parsed.protocol==="https:"?parsed.href:""; } catch { return ""; }
+}
+async function refreshReviews(sync=false) {
+  const result=await api("admin/reviews"+(sync?"?sync=true":""));
   $("#review-click-count").textContent=Number(result.reviewLinkClicks||0).toLocaleString("en-IN");
-  $("#synced-review-count").textContent=Number(result.reviews?.length||0).toLocaleString("en-IN");
+  $("#synced-review-count").textContent=result.totalReviewCount!==null&&result.totalReviewCount!==undefined?Number(result.totalReviewCount).toLocaleString("en-IN"):(result.reviews?.length||0).toLocaleString("en-IN");
+  $("#google-average-rating").textContent=result.averageRating!==null&&result.averageRating!==undefined?Number(result.averageRating).toFixed(1)+" / 5":"—";
+  $("#google-sync-status").textContent=result.connected?"Connected · verified Google Business Profile":result.configured?"Credentials present · connection not yet verified":"Not connected";
+  $("#google-sync-note").textContent=result.connectionNote||"No connection details are available.";
+  $("#google-last-sync").textContent=result.syncedAt?"Last synced "+moneyDate(result.syncedAt):"Not synced yet";
   const target=$("#google-review-list");
-  target.innerHTML=result.reviews?.length?result.reviews.map(review=>`<article class="review-card"><div class="review-top"><strong>${esc(review.reviewer_name)}</strong><span class="review-stars">${"★".repeat(review.rating||0)}</span></div><p>${esc(review.comment)}</p><small>Google review · ${moneyDate(review.created_at)}</small></article>`).join(""):`<div class="blank-state"><strong>No Google reviews synced.</strong>${esc(result.connectionNote)}</div>`;
+  const reviews=result.reviews||[];
+  target.innerHTML=reviews.length?reviews.map(review=>{
+    let media=[];
+    try { media=JSON.parse(review.media_json||"[]"); } catch {}
+    const avatar=googlePhotoUrl(review.reviewer_photo_url);
+    const avatarHtml=avatar?'<img class="google-review-avatar" src="'+esc(avatar)+'" alt="" loading="lazy">':'<span class="google-review-avatar fallback">G</span>';
+    const mediaHtml=media.map(item=>{
+      const photo=googlePhotoUrl(item.thumbnailUrl),video=googlePhotoUrl(item.videoUrl);
+      if(!photo&&!video)return "";
+      return '<a class="google-review-media" href="'+esc(video||photo)+'" target="_blank" rel="noopener">'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(item.thumbnailLabel||"Google review media")+'" loading="lazy">':'<span>Open review video ↗</span>')+'</a>';
+    }).join("");
+    return '<article class="review-card google-review-card"><div class="review-top"><div class="google-review-author">'+avatarHtml+'<div><strong>'+esc(review.reviewer_name||"Google user")+'</strong><small>'+moneyDate(review.created_at)+'</small></div></div><span class="review-stars">'+("★".repeat(Number(review.rating)||0))+("☆".repeat(5-(Number(review.rating)||0)))+'</span></div><p>'+esc(review.comment||"Rating only — no written comment.")+'</p>'+(mediaHtml?'<div class="google-review-media-list">'+mediaHtml+'</div>':"")+(review.reply?'<div class="google-review-reply"><strong>Business reply</strong><p>'+esc(review.reply)+'</p></div>':"")+'</article>';
+  }).join(""):'<div class="blank-state"><strong>No Google reviews imported yet.</strong><p>'+esc(result.connectionNote||"Connect and sync a verified Business Profile to import real reviews.")+'</p></div>';
+  const button=$("#sync-google-reviews");
+  if(button)button.onclick=async()=>{
+    button.disabled=true;button.textContent="Syncing…";
+    try { await refreshReviews(true); }
+    catch(error) { notify(error.message); }
+    finally { button.disabled=false;button.textContent="Sync Google reviews ↻"; }
+  };
 }
 function renderAnalytics() {
   return `
