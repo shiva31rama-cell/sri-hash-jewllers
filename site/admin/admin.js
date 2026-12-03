@@ -399,7 +399,7 @@ function renderSettings() {
     ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
     ["googleReviewUrl","Google review request link",p.googleReviewUrl,"url"],["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
     ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
-    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["businessAddress","Registered business address (optional)",p.businessAddress,"text"]
+    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["businessAddress","Registered business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
   ];
   return `
     ${pageHeader("BUSINESS INFORMATION","Business profile","Update public contact details and keep future registration details privately until you are ready to publish them.")}

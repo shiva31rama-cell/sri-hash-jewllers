@@ -87,7 +87,7 @@ function applyProfile(profile) {
   if (profile.gstinPublic && profile.gstin) {
     const legal = $("#business-legal");
     legal.hidden = false;
-    legal.textContent = [profile.registeredBusinessName, profile.businessAddress, `GSTIN: ${profile.gstin}`, profile.hallmarkDisclosure].filter(Boolean).join(" · ");
+    legal.textContent = [profile.registeredBusinessName, profile.tradeName ? `Trade name: ${profile.tradeName}` : "", profile.businessAddress, profile.businessPincode ? `PIN: ${profile.businessPincode}` : "", `GSTIN: ${profile.gstin}`, profile.hallmarkDisclosure].filter(Boolean).join(" · ");
   }
 }
 function renderCategories() {

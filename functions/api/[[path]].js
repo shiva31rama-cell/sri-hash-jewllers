@@ -21,6 +21,7 @@ const PROFILE_DEFAULTS = {
   gstin: "",
   gstinPublic: false,
   businessAddress: "",
+  businessPincode: "",
   hallmarkDisclosure: "",
   privacyNotice: "We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback. Please do not submit payment details or government identity documents through this website."
 };
@@ -51,6 +52,7 @@ function publicProfile(profile) {
     result.tradeName = "";
     result.gstin = "";
     result.businessAddress = "";
+    result.businessPincode = "";
   }
   delete result.gstinPublic;
   return result;
@@ -427,6 +429,7 @@ async function handleRequest({ request, env }) {
       if (!validPhone(next.primaryPhone)) return jsonBodyError("Add a valid primary contact number.");
       if (next.gstin && !/^[0-9A-Z]{15}$/.test(next.gstin.toUpperCase())) return jsonBodyError("GSTIN should contain 15 letters and digits.");
       next.gstin = next.gstin.toUpperCase();
+      if (next.businessPincode && !/^\\d{6}$/.test(next.businessPincode)) return jsonBodyError("Business PIN code must contain six digits.");
       await env.DB.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES('profile',?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at")
         .bind(JSON.stringify(next), nowIso()).run();
       return json({ ok: true, profile: next });
