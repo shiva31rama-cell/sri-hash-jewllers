@@ -34,3 +34,43 @@
 .footer-social{display:flex;gap:13px;flex-wrap:wrap;font-size:9px;color:#c4a66c;letter-spacing:.04em}
 .footer-social a:hover{color:#f0dfbd}
 @media(max-width:740px){.footer-social{margin-left:2px;gap:16px}}
+
+
+/* Gold estimator, purity guidance and optional analytics consent */
+.gold-estimator-section{background:#f0e8dc}
+.gold-estimator-layout{display:grid;grid-template-columns:1.08fr .92fr;gap:16px;align-items:stretch}
+.gold-estimator-form{padding:27px;display:grid;gap:18px}
+.gold-rate-note{padding:11px 14px;border-left:2px solid var(--gold);background:#f5efe6;color:#77644d;font-size:10px;line-height:1.7}
+.gold-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gold-fields .field{display:grid;gap:7px}
+.gold-fields input,.gold-fields select{width:100%;min-width:0;padding:12px;border:1px solid var(--line);background:#fffdfa;color:var(--ink);font:12px var(--sans)}
+.gold-estimate-result{background:#302520;color:#f4eadf;padding:30px;display:flex;flex-direction:column;justify-content:center;min-height:360px}
+.result-overline{font-size:9px;letter-spacing:.18em;color:#d4b47f}
+.estimate-total{display:block;font:500 clamp(35px,4vw,52px)/1.2 var(--serif);margin:13px 0 25px;color:#fff7ed}
+.estimate-breakdown{border-top:1px solid rgba(255,255,255,.16)}
+.estimate-breakdown>div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.12);font-size:10px}
+.estimate-breakdown span{color:#cbbcaf}.estimate-breakdown b{text-align:right;color:#fff7ed}
+.estimate-breakdown .estimate-grand{border:0;padding-top:18px;margin-top:4px}
+.estimate-grand span{color:#e5c58f}.estimate-grand b{font:500 19px var(--serif);color:#e5c58f}
+.gold-estimate-result>small{font-size:9px;line-height:1.7;color:#bcae9f;margin-top:17px}
+.purity-table-wrap{overflow-x:auto;border:1px solid var(--line);margin-bottom:22px}
+.purity-reference{width:100%;border-collapse:collapse;min-width:560px}
+.purity-reference th{text-align:left;padding:13px 15px;background:#f3ede4;color:#8b6940;text-transform:uppercase;letter-spacing:.1em;font-size:8px}
+.purity-reference td{padding:12px 15px;border-top:1px solid #eae3d9;font-size:10px;color:#5d5148}
+.quality-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line)}
+.quality-card{padding:20px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:220px}
+.quality-card:last-child{border-right:0}
+.quality-card>span{font-size:8px;letter-spacing:.15em;color:#9a7445}
+.quality-card h3{font:500 20px var(--serif);margin:13px 0 8px}
+.quality-card p{font-size:10px;line-height:1.8;color:var(--muted);margin:0 0 15px}
+.quality-card a{font-size:9px;line-height:1.5;color:#8e693b;font-weight:700;margin-top:auto}
+.quality-disclaimer{font-size:9px;line-height:1.8;color:#82766d;margin-top:17px}
+.analytics-consent{position:fixed;z-index:80;left:50%;bottom:16px;transform:translateX(-50%);width:min(720px,calc(100% - 30px));padding:16px 18px;background:#fffdfa;color:var(--ink);border:1px solid var(--line);box-shadow:0 18px 55px rgba(0,0,0,.19);display:flex;justify-content:space-between;align-items:center;gap:18px}
+.analytics-consent>div:first-child{display:grid;gap:3px}
+.analytics-consent strong{font:500 16px var(--serif)}
+.analytics-consent span{font-size:9px;color:var(--muted);line-height:1.55}
+.analytics-consent-actions{display:flex;gap:8px;flex-shrink:0}
+.analytics-consent-actions button{min-height:38px;padding:0 12px;border:1px solid var(--line);font-size:9px;white-space:nowrap}
+.privacy-settings{border:0;background:none;color:#c7a46e;font-size:9px;cursor:pointer}
+@media(max-width:900px){.gold-estimator-layout{grid-template-columns:1fr}.gold-estimate-result{min-height:300px}.quality-cards{grid-template-columns:1fr 1fr}.quality-card:nth-child(2){border-right:0}.quality-card:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:740px){.gold-estimator-form{padding:21px 17px}.gold-fields{grid-template-columns:1fr}.gold-estimate-result{padding:23px 18px;min-height:0}.quality-cards{grid-template-columns:1fr}.quality-card{min-height:0;border-right:0;border-top:1px solid var(--line)}.quality-card:first-child{border-top:0}.analytics-consent{align-items:stretch;flex-direction:column;gap:12px;padding:14px}.analytics-consent-actions{display:grid;grid-template-columns:1fr 1fr}.analytics-consent-actions button{padding:0 8px}}
