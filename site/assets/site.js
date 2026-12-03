@@ -1,19 +1,7 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const state = { profile: null, products: [], services: [], locations: [], gallery: [], category: "All", search: "" };
-const visitorKey = (() => {
-  const key = "shj_visitor_v1";
-  try {
-    let value = sessionStorage.getItem(key);
-    if (!value) {
-      value = crypto.randomUUID();
-      sessionStorage.setItem(key, value);
-    }
-    return value;
-  } catch {
-    return crypto.randomUUID();
-  }
-})();
+let visitorKey = "";
 
 async function api(path, options = {}) {
   const response = await fetch(`/api/${path}`, {
@@ -42,10 +30,51 @@ function setStatus(element, message, kind = "") {
   element.className = `form-status ${kind}`.trim();
 }
 function track(eventType, path = location.pathname, productId = "") {
+  if (!visitorKey) return;
   api("analytics", {
     method: "POST",
     body: JSON.stringify({ visitorKey, eventType, path, productId })
   }).catch(() => {});
+}
+function createVisitorKey() {
+  const key = "shj_visitor_v1";
+  try {
+    let value = sessionStorage.getItem(key);
+    if (!value) {
+      value = crypto.randomUUID();
+      sessionStorage.setItem(key, value);
+    }
+    return value;
+  } catch {
+    return "";
+  }
+}
+function setupAnalyticsConsent() {
+  const banner = $("#analytics-consent");
+  if (!banner) return;
+  let consent = "";
+  try { consent = localStorage.getItem("shj_analytics_consent") || ""; } catch {}
+  visitorKey = consent === "yes" ? createVisitorKey() : "";
+  banner.hidden = consent === "yes" || consent === "no";
+  $("#analytics-accept")?.addEventListener("click", () => {
+    try { localStorage.setItem("shj_analytics_consent", "yes"); } catch {}
+    visitorKey = createVisitorKey();
+    banner.hidden = true;
+    track("page_view", location.pathname);
+    showToast("Optional anonymous session counting is enabled.");
+  });
+  $("#analytics-decline")?.addEventListener("click", () => {
+    try { localStorage.setItem("shj_analytics_consent", "no"); sessionStorage.removeItem("shj_visitor_v1"); } catch {}
+    visitorKey = "";
+    banner.hidden = true;
+    showToast("Optional analytics has been declined.");
+  });
+  $("#privacy-settings")?.addEventListener("click", () => {
+    try { localStorage.removeItem("shj_analytics_consent"); sessionStorage.removeItem("shj_visitor_v1"); } catch {}
+    visitorKey = "";
+    banner.hidden = false;
+    banner.scrollIntoView({behavior:"smooth",block:"end"});
+  });
 }
 function formatPhone(phone) {
   const digits = phoneForLink(phone);
@@ -54,6 +83,12 @@ function formatPhone(phone) {
 }
 function applyProfile(profile) {
   state.profile = profile;
+  const rateInput = $("#public-gold-rate");
+  const rateNote = $("#public-gold-rate-note");
+  if (rateInput && profile.publicGoldEstimatorEnabled && Number(profile.goldRate24k999) > 0) {
+    rateInput.value = String(profile.goldRate24k999);
+    if (rateNote) rateNote.textContent = "Reference 24K / 999 rate published by SRI HASH. Last updated: " + (profile.goldRateUpdatedAt || "date not recorded") + ". Please confirm the rate before purchase.";
+  }
   const name = profile.businessName || "SRI HASH Jewellers";
   document.title = `${name} | Jewellery, chosen with care`;
   $("#brand-name").textContent = name.toUpperCase().replace(/JEWELLERS?$/i, "").trim() || "SRI HASH";
@@ -232,6 +267,35 @@ async function submitFeedback(event) {
     button.firstElementChild.textContent = "Send private feedback";
   }
 }
+function submitPublicGoldEstimate(event) {
+  event.preventDefault();
+  const result = $("#public-gold-result");
+  try {
+    const calculation = window.SriHashGoldMath.calculateEstimate({
+      weight: $("#public-gold-weight").value,
+      touch: $("#public-gold-touch").value,
+      rate: $("#public-gold-rate").value,
+      makingPerGram: $("#public-making-charge").value,
+      wastagePercent: $("#public-wastage").value
+    });
+    const currency = value => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(value);
+    $("#public-estimated-total").textContent = currency(calculation.estimatedTotal);
+    $("#public-fine-content").textContent = calculation.fineGoldContent.toFixed(3) + " g";
+    $("#public-base-value").textContent = currency(calculation.baseGoldValue);
+    $("#public-wastage-value").textContent = currency(calculation.wastageValue);
+    $("#public-making-value").textContent = currency(calculation.makingValue);
+    $("#public-total-value").textContent = currency(calculation.estimatedTotal);
+    const published = Boolean(state.profile?.publicGoldEstimatorEnabled && Number(state.profile.goldRate24k999) > 0);
+    $("#public-gold-rate-updated").textContent = published
+      ? "Reference rate published by SRI HASH. Last updated: " + (state.profile.goldRateUpdatedAt || "not recorded") + ". This is not a confirmed sale price."
+      : "You entered the reference rate. It has not been independently verified by SRI HASH.";
+    result.classList.add("calculated");
+  } catch (error) {
+    $("#public-estimated-total").textContent = "Check the inputs";
+    $("#public-gold-rate-updated").textContent = error.message;
+    result.classList.remove("calculated");
+  }
+}
 function setupNavigation() {
   const toggle = $("#menu-toggle"), nav = $("#main-nav");
   toggle.addEventListener("click", () => {
@@ -246,8 +310,18 @@ function setupNavigation() {
 }
 async function init() {
   $("#copyright-year").textContent = new Date().getFullYear();
+  setupAnalyticsConsent();
   setupNavigation();
   setMinBookingDate();
+  $("#public-gold-form")?.addEventListener("submit", submitPublicGoldEstimate);
+  ["#public-gold-weight","#public-gold-touch","#public-gold-rate","#public-making-charge","#public-wastage"].forEach(selector => {
+    $(selector)?.addEventListener("input", () => {
+      if ($("#public-gold-result")?.classList.contains("calculated")) {
+        const form = $("#public-gold-form");
+        if (form) submitPublicGoldEstimate({ preventDefault() {} });
+      }
+    });
+  });
   $("#catalog-search").addEventListener("input", event => {
     state.search = event.target.value.trim();
     renderProducts();
