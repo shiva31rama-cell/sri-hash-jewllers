@@ -85,6 +85,7 @@ test("registered intra-state tax splits 3 percent into CGST and SGST", () => {
   assert.equal(bill.gstSgst, 1382.87);
   assert.equal(bill.gstIgst, 0);
   assert.equal(bill.gstAmount, 2765.75);
+  assert.equal(bill.reverseCharge, false);
 });
 
 test("supplier GSTIN state prefix must match the registered state code", () => {
