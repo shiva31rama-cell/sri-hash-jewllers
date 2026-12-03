@@ -1,7 +1,7 @@
 const $ = (selector,root=document)=>root.querySelector(selector);
 const $$ = (selector,root=document)=>[...root.querySelectorAll(selector)];
 let data={settings:{},products:[],services:[],locations:[],bookings:[],feedback:[]};
-let currentTab="overview";
+let currentTab="overview";\nlet googleReviewsLoaded=false;
 function esc(value=""){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(message){const el=$("#adminToast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600);}
 async function api(path,options={}) {
@@ -124,6 +124,31 @@ function renderBookings() {
     const id=btn.dataset.saveBooking,status=$('[data-booking-status="'+CSS.escape(id)+'"]').value,ownerNote=$('[data-booking-note="'+CSS.escape(id)+'"]').value;
     btn.disabled=true;try{await api("admin/bookings/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status,ownerNote})});await loadData();toast("Booking status updated.");}catch(e){toast(e.message);}finally{btn.disabled=false;}
   }));
+}
+async function loadGoogleReviews() {
+  const summary=$("#googleReviewSummary"), list=$("#googleReviewList"), button=$("#syncGoogleReviews");
+  if(!summary||!list)return;
+  summary.innerHTML='<div class="empty-state">Connecting to Google Business Profile…</div>';
+  list.innerHTML="";
+  if(button)button.disabled=true;
+  try {
+    const result=await api("admin/google-reviews");
+    googleReviewsLoaded=true;
+    if(!result.configured) {
+      summary.innerHTML='<div class="empty-state">'+esc(result.message||"Google review integration is not configured.")+'</div>';
+      return;
+    }
+    if(result.error) {
+      summary.innerHTML='<div class="empty-state">Google review sync could not complete: '+esc(result.error)+'</div>';
+      googleReviewsLoaded=false;
+      return;
+    }
+    summary.innerHTML='<div class="google-review-metrics"><div><strong>'+(result.averageRating==null?"—":Number(result.averageRating).toFixed(1)+" / 5")+'</strong><span>Average Google rating</span></div><div><strong>'+Number(result.totalReviewCount||0)+'</strong><span>Total Google reviews</span></div><div><strong>'+result.reviews.length+'</strong><span>Latest reviews loaded</span></div></div><p class="report-footnote">Public reviews for the connected, verified business location. Google does not provide reviewers’ phone numbers or guaranteed real-world identities.</p>';
+    list.innerHTML=result.reviews.length?result.reviews.map(review=>'<article class="google-review-item"><div class="google-review-head"><strong>'+esc(review.name)+'</strong><span class="feedback-rating">'+("★".repeat(Number(review.rating)||0))+("☆".repeat(5-(Number(review.rating)||0)))+'</span></div><small>'+esc(formatDate(review.createTime))+'</small><p>'+esc(review.comment||"Rating only — no written comment.")+'</p>'+(review.reply?'<div class="google-reply"><strong>Business reply</strong><br>'+esc(review.reply)+'</div>':"")+'</article>').join(""):'<div class="empty-state">No Google reviews were returned for this location.</div>';
+  } catch(error) {
+    googleReviewsLoaded=false;
+    summary.innerHTML='<div class="empty-state">'+esc(error.message)+'</div>';
+  } finally {if(button)button.disabled=false;}
 }
 function renderFeedback() {
   const status=$("#feedbackStatusFilter")?.value||"all";
