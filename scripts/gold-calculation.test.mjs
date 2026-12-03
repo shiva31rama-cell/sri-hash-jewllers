@@ -89,6 +89,6 @@ test("registered inter-state tax is shown as IGST", () => {
 });
 
 test("financial year follows India April-to-March cycle", () => {
-  assert.equal(financialYearInfo(new Date("2026-03-31T18:30:00.000Z")).label, "25-26");
+  assert.equal(financialYearInfo(new Date("2026-03-31T18:29:59.000Z")).label, "25-26");
   assert.equal(financialYearInfo(new Date("2026-04-01T00:00:00.000Z")).label, "26-27");
 });
