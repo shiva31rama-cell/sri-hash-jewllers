@@ -1,8 +1,8 @@
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], bookings: [], feedback: [], media: [], dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], bookings: [], feedback: [], media: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
 const NAV = [
-  ["dashboard","Overview","◫"],["bookings","Appointments","◷"],["products","Catalogue","◇"],
+  ["dashboard","Overview","◫"],["bookings","Appointments","◷"],["products","Catalogue","◇"],["gallery","Gallery","▧"],
   ["services","Services","✧"],["locations","Locations","⌖"],["feedback","Feedback","☆"],
   ["reviews","Google reviews","↗"],["media","Media library","▧"],["analytics","Reports","⌁"],["settings","Business profile","⚙"]
 ];
@@ -321,6 +321,76 @@ function bindMediaForm() {
   form.addEventListener("submit",async event=>{event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");button.disabled=true;status.textContent="Uploading…";try{const data=new FormData(form);await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete.",true);await refreshMediaGrid();await refreshMedia();}catch(error){statusMessage(status,error.message);}finally{button.disabled=false;}});
   bindMediaDelete();
 }
+function renderGallery() {
+  const mediaOptions = state.media.filter(item => item.visibility === "public").map(item => `<option value="${esc(item.id)}">${esc(item.file_name)} · ${esc(item.content_type)}</option>`).join("");
+  return `
+    ${pageHeader("VISUAL STORYTELLING","Website gallery","Select uploaded images or short videos to display in the public gallery. Only approved public media can be added.")}
+    <section class="panel editor-panel"><h2 id="gallery-form-title">Add a gallery item</h2>
+      <form id="gallery-form" class="form-grid">
+        <input type="hidden" name="id">
+        <label class="field span-two"><span>Media file *</span><select name="mediaId" required><option value="">Choose from media library</option>${mediaOptions}</select><small class="field-help">Upload a file first in Media library if it is not listed.</small></label>
+        <label class="field"><span>Title</span><input name="title" maxlength="120" placeholder="e.g. Traditional craftsmanship"></label>
+        <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
+        <label class="field span-two"><span>Caption</span><textarea name="caption" maxlength="500" placeholder="A short, accurate caption…"></textarea></label>
+        <label class="checkline span-two"><input name="published" type="checkbox" checked> Show this item in the public website gallery</label>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save gallery item</button><button class="secondary-btn" id="reset-gallery" type="button">Clear form</button></div>
+      </form>
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Gallery items</h2><small>${state.gallery.length} records</small></div><div class="panel-body"><div class="item-list">
+      ${state.gallery.map(item => `<div class="list-item"><div class="item-main">${item.contentType.startsWith("image/") ? `<img class="item-thumb" src="${esc(item.url)}" alt="">` : '<div class="item-thumb">▶</div>'}<div><div class="item-title">${esc(item.title || item.fileName)}</div><div class="item-meta">${esc(item.caption || item.fileName)} · ${item.published ? "Published" : "Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-gallery="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-gallery="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state">No gallery items yet. Upload a photo or video, then add it here.</div>'}
+    </div></div></section>`;
+}
+async function refreshGallery() {
+  const result = await api("admin/gallery");
+  state.gallery = result.gallery || [];
+}
+function bindGalleryForm() {
+  const form = $("#gallery-form");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.published = form.elements.published.checked;
+    values.sortOrder = Number(values.sortOrder || 0);
+    try {
+      if (values.id) await api(`admin/gallery/${encodeURIComponent(values.id)}`, {method:"PUT", body:JSON.stringify(values)});
+      else await api("admin/gallery", {method:"POST", body:JSON.stringify(values)});
+      await refreshGallery();
+      navigate("gallery");
+      notify("Gallery item saved.");
+    } catch (error) {
+      notify(error.message);
+    }
+  });
+  $("#reset-gallery").addEventListener("click", () => {
+    form.reset();
+    form.elements.id.value = "";
+    $("#gallery-form-title").textContent = "Add a gallery item";
+  });
+  root.querySelectorAll("[data-edit-gallery]").forEach(button => button.addEventListener("click", () => {
+    const item = state.gallery.find(row => row.id === button.dataset.editGallery);
+    if (!item) return;
+    form.elements.id.value = item.id;
+    form.elements.mediaId.value = item.mediaId;
+    form.elements.title.value = item.title || "";
+    form.elements.caption.value = item.caption || "";
+    form.elements.sortOrder.value = item.sortOrder;
+    form.elements.published.checked = item.published;
+    $("#gallery-form-title").textContent = "Edit gallery item";
+    form.scrollIntoView({behavior:"smooth",block:"center"});
+  }));
+  root.querySelectorAll("[data-delete-gallery]").forEach(button => button.addEventListener("click", async () => {
+    const item = state.gallery.find(row => row.id === button.dataset.deleteGallery);
+    if (!item || !confirm("Remove this item from the website gallery? The uploaded media file will remain in the media library.")) return;
+    try {
+      await api(`admin/gallery/${encodeURIComponent(item.id)}`, {method:"DELETE"});
+      await refreshGallery();
+      navigate("gallery");
+      notify("Gallery item removed.");
+    } catch (error) {
+      notify(error.message);
+    }
+  }));
+}
 function renderSettings() {
   const p=state.profile||{};
   const fields=[
@@ -367,7 +437,7 @@ function renderAnalytics() {
     ${pageHeader("SITE PERFORMANCE","Website reports","A practical summary of browsing activity, popular catalogue items and customer actions.")}
     <div class="notice">Reports are collected by this website. Visitor totals are anonymous estimates based on browser session identifiers. They are not Google Analytics, and they do not identify individual people.</div>
     <section class="panel"><div class="panel-head"><h2>Daily website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list" id="daily-bars"><div class="blank-state">Loading report…</div></div></div></section>
-    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product detail enquiries</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Views</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
+    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product enquiry clicks</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Views</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
     <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Customer actions</h2></div><div class="panel-body"><div class="bar-list" id="event-bars"></div></div></section>`;
 }
 async function refreshAnalytics() {
@@ -386,10 +456,11 @@ async function renderPage() {
     if(state.page==="dashboard") content.innerHTML=renderDashboard();
     if(state.page==="bookings") { content.innerHTML=renderBookings()+"<div id=\"booking-editor\"></div>";$("#booking-filter").addEventListener("change",refreshBookings);$("#refresh-bookings").addEventListener("click",refreshBookings);await refreshBookings(); }
     if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
+    if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
     if(state.page==="feedback") { content.innerHTML=renderFeedback();$("#feedback-filter").addEventListener("change",refreshFeedback);$("#refresh-feedback").addEventListener("click",refreshFeedback);await refreshFeedback(); }
-    if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm(); }
+    if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
     if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
     if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
     if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }

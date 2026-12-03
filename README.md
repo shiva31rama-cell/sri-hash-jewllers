@@ -8,20 +8,22 @@ A customer-facing jewellery business website with a private owner workspace. The
 - Responsive customer website for phones, tablets and desktops.
 - Dynamic business profile, contact details, hours and locations.
 - Editable jewellery catalogue with categories, descriptions and owner-uploaded product images.
-- Editable services and service areas.
+- Editable services and multiple service areas / locations.
+- Owner-managed public gallery for approved images and short videos.
 - Appointment request form with a unique reference code.
 - No payment gateway or payment collection. Requests remain **Pending** until an owner contacts the customer and confirms the appointment.
 - Private customer feedback inbox with ratings, comments and optional photo uploads.
 - Google review link button and website click tracking.
-- Basic first-party website analytics and catalogue activity reporting.
+- Basic first-party analytics: page views, approximate anonymous browser visitors, Google review-link clicks and catalogue enquiry clicks.
+- First-party rate limits on public booking and feedback submissions.
 
 ### Owner portal
 Open `/admin/` after deployment.
 - First-time owner account setup and password-based sign-in.
 - Overview of page views, approximate unique browser visitors, pending appointments and feedback.
 - Appointment review, rescheduling and status updates. Confirmed time slots are protected by a database uniqueness rule.
-- Add, edit, publish, hide and delete catalogue entries, services and locations.
-- Upload and manage images and short videos.
+- Add, edit, publish, hide and delete catalogue entries, gallery items, services and locations.
+- Upload and manage images and short videos, then choose which approved files appear in the public gallery.
 - Edit business details, contacts, map URL, opening hours, Google review link and social URLs.
 - Optional future registration fields: registered legal name, trade name, GSTIN and registered business address. These fields are private by default and can be published only when the owner deliberately enables the display option.
 - Customer feedback moderation and deletion.

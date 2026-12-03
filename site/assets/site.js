@@ -62,6 +62,7 @@ function applyProfile(profile) {
   $("#top-hours").textContent = profile.hours || "Personal service · By appointment";
   $("#hero-description").textContent = profile.description || "";
   $("#footer-address").textContent = profile.address || "";
+  $("#privacy-notice").textContent = profile.privacyNotice || "We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback.";
   const primary = phoneForLink(profile.primaryPhone);
   $("#visit-phone").textContent = formatPhone(profile.primaryPhone);
   $("#call-link").href = primary ? `tel:+${primary.length === 10 ? "91" : ""}${primary}` : "#";
@@ -116,7 +117,7 @@ function renderProducts() {
   $$("[data-product]").forEach(button => button.addEventListener("click", () => {
     const product = state.products.find(item => item.id === button.dataset.product);
     if (!product) return;
-    track("product_view", "/#collection", product.id);
+    track("product_interest", "/#collection", product.id);
     const serviceSelect = $("#booking-service");
     const preferred = state.services.find(service => /design|custom/i.test(service.title));
     if (serviceSelect && preferred) serviceSelect.value = preferred.id;

@@ -9,3 +9,5 @@ The public website is served from this folder by Cloudflare Pages. Its content i
 - `admin/` — private owner portal interface. API authentication is enforced server-side; hiding the page is not the security boundary.
 
 Do not put credentials, admin secrets or private customer information in this folder. Anything in this directory is public.
+
+The owner portal also manages a separate public gallery. Product and gallery files are public only when selected for the public website. Customer feedback attachments remain private and require an authenticated owner session to view.

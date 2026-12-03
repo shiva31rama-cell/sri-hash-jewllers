@@ -76,6 +76,15 @@ async function getAdmin(request, env) {
 function jsonBodyError(message) {
   return fail(message, 400, "VALIDATION_ERROR");
 }
+function validOutboundUrl(value) {
+  if (!value) return true;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 function validateText(value, max, label, required = false) {
   const v = text(value, max);
   if (required && !v) throw new Error(`${label} is required.`);
@@ -95,7 +104,7 @@ async function sha256Hex(value) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 async function recordEvent(env, request, payload) {
-  const allowed = new Set(["page_view", "product_view", "google_review_click", "booking_cta", "contact_click"]);
+  const allowed = new Set(["page_view", "product_interest", "google_review_click", "booking_cta", "contact_click"]);
   if (!allowed.has(payload.eventType)) return;
   const visitor = text(payload.visitorKey, 80);
   if (visitor.length < 12) return;
@@ -105,6 +114,22 @@ async function recordEvent(env, request, payload) {
   await env.DB.prepare(
     "INSERT INTO page_events(id, visitor_key, event_type, page_path, product_id, created_at) VALUES(?, ?, ?, ?, ?, ?)"
   ).bind(newId("evt"), visitorKey, payload.eventType, path || "/", productId || null, nowIso()).run();
+}
+async function checkPublicRate(env, request, kind, limit = 8) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const salt = env.LOGIN_RATE_SALT || env.SESSION_SECRET || "sri-hash-local";
+  const ipHash = await sha256Hex(`${salt}:${ip}`);
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const count = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM public_submission_attempts WHERE ip_hash=? AND submission_type=? AND attempted_at>=?"
+  ).bind(ipHash, kind, since).first();
+  if (Number(count?.n || 0) >= limit) return false;
+  await env.DB.prepare(
+    "INSERT INTO public_submission_attempts(id,ip_hash,submission_type,attempted_at) VALUES(?,?,?,?)"
+  ).bind(newId("sub"), ipHash, kind, nowIso()).run();
+  await env.DB.prepare("DELETE FROM public_submission_attempts WHERE attempted_at < ?")
+    .bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).run();
+  return true;
 }
 async function checkLoginRate(env, request) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -153,7 +178,7 @@ async function deleteMedia(env, mediaId) {
   const usage = await env.DB.prepare(
     "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) AS n"
   ).bind(mediaId, mediaId, mediaId).first();
-  if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove that reference first.");
+  if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove its product, gallery or customer-feedback reference first.");
   await env.MEDIA?.delete(media.object_key);
   await env.DB.prepare("DELETE FROM media WHERE id=?").bind(mediaId).run();
   return true;
@@ -224,6 +249,8 @@ async function handleRequest({ request, env }) {
   }
 
   if (path === "bookings" && method === "POST") {
+    const allowed = await checkPublicRate(env, request, "booking", 8);
+    if (!allowed) return fail("Too many appointment requests from this connection. Please try again in 15 minutes.", 429, "RATE_LIMITED");
     const data = await readJson(request, 8_000);
     const name = validateText(data.name, 80, "Name", true);
     const phone = normalisePhone(data.phone);
@@ -251,6 +278,8 @@ async function handleRequest({ request, env }) {
   }
 
   if (path === "feedback" && method === "POST") {
+    const allowed = await checkPublicRate(env, request, "feedback", 6);
+    if (!allowed) return fail("Too many feedback submissions from this connection. Please try again in 15 minutes.", 429, "RATE_LIMITED");
     let data, files = [];
     const contentType = request.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
@@ -268,6 +297,7 @@ async function handleRequest({ request, env }) {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return jsonBodyError("Choose a rating from 1 to 5.");
     if (message.length < 8) return jsonBodyError("Please add a little more detail to your feedback.");
     if (phone && !validPhone(phone)) return jsonBodyError("Enter a valid contact number or leave it blank.");
+    if (files.length && !env.MEDIA) return fail("Photo uploads are not configured yet. Please send your feedback without an attachment.", 503, "MEDIA_NOT_CONFIGURED");
     if (files.length > 3) return jsonBodyError("You can attach up to three photos.");
     const id = newId("fb");
     const created = nowIso();
@@ -342,7 +372,7 @@ async function handleRequest({ request, env }) {
         env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE status='new'").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM bookings").first(),
         env.DB.prepare("SELECT id, reference_code, customer_name, phone, service_name, appointment_date, appointment_time, status, created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all(),
-        env.DB.prepare("SELECT product_id, COUNT(*) AS views FROM page_events WHERE event_type='product_view' AND created_at>=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY views DESC LIMIT 5").bind(since).all(),
+        env.DB.prepare("SELECT product_id, COUNT(*) AS views FROM page_events WHERE event_type='product_interest' AND created_at>=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY views DESC LIMIT 5").bind(since).all(),
         env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type").bind(since).all()
       ]);
       return json({
@@ -367,7 +397,7 @@ async function handleRequest({ request, env }) {
         "SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type ORDER BY total DESC"
       ).bind(since));
       const products = await rows(env.DB.prepare(
-        "SELECT p.id, p.name, p.category, COUNT(e.id) AS views FROM products p LEFT JOIN page_events e ON e.product_id=p.id AND e.event_type='product_view' AND e.created_at>=? GROUP BY p.id ORDER BY views DESC LIMIT 20"
+        "SELECT p.id, p.name, p.category, COUNT(e.id) AS views FROM products p LEFT JOIN page_events e ON e.product_id=p.id AND e.event_type='product_interest' AND e.created_at>=? GROUP BY p.id ORDER BY views DESC LIMIT 20"
       ).bind(since));
       return json({ daily, events, products, rangeDays: 30 });
     }
@@ -387,6 +417,9 @@ async function handleRequest({ request, env }) {
       next.primaryPhone = normalisePhone(next.primaryPhone);
       next.secondaryPhone = normalisePhone(next.secondaryPhone);
       next.whatsappNumber = normalisePhone(next.whatsappNumber);
+      for (const key of ["mapUrl", "googleReviewUrl", "instagramUrl", "facebookUrl", "youtubeUrl"]) {
+        if (!validOutboundUrl(next[key])) return jsonBodyError(`${key} must be a valid HTTP or HTTPS URL.`);
+      }
       if (!validPhone(next.primaryPhone)) return jsonBodyError("Add a valid primary contact number.");
       if (next.gstin && !/^[0-9A-Z]{15}$/.test(next.gstin.toUpperCase())) return jsonBodyError("GSTIN should contain 15 letters and digits.");
       next.gstin = next.gstin.toUpperCase();
@@ -455,12 +488,14 @@ async function handleRequest({ request, env }) {
     if (path === "admin/locations" && method === "POST") {
       const data = await readJson(request, 8_000);
       const title = validateText(data.title, 100, "Location title", true), id = newId("loc"), now = nowIso();
+      if (!validOutboundUrl(text(data.mapUrl,500))) return jsonBodyError("Map directions must be a valid HTTP or HTTPS URL.");
       await env.DB.prepare("INSERT INTO locations(id,title,address,map_url,phone,hours,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
         .bind(id,title,text(data.address,300),text(data.mapUrl,500),text(data.phone,30),text(data.hours,120),Number(data.sortOrder)||0,data.published===false?0:1,now,now).run();
       return json({ ok: true, id }, 201);
     }
     if (path.startsWith("admin/locations/") && method === "PUT") {
       const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request, 8_000);
+      if (!validOutboundUrl(text(data.mapUrl,500))) return jsonBodyError("Map directions must be a valid HTTP or HTTPS URL.");
       await env.DB.prepare("UPDATE locations SET title=?,address=?,map_url=?,phone=?,hours=?,sort_order=?,published=?,updated_at=? WHERE id=?")
         .bind(validateText(data.title,100,"Location title",true),text(data.address,300),text(data.mapUrl,500),text(data.phone,30),text(data.hours,120),Number(data.sortOrder)||0,data.published===false?0:1,nowIso(),id).run();
       return json({ ok: true });
