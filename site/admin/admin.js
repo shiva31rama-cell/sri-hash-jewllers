@@ -4,7 +4,7 @@ const state = { page: "dashboard", admin: null, profile: null, products: [], ser
 const NAV = [
   ["dashboard","Overview","◫"],["bookings","Appointments","◷"],["products","Catalogue","◇"],["gallery","Gallery","▧"],
   ["services","Services","✧"],["locations","Locations","⌖"],["feedback","Feedback","☆"],
-  ["reviews","Google reviews","↗"],["media","Media library","▧"],["analytics","Reports","⌁"],["settings","Business profile","⚙"]
+  ["gold","Gold desk","₹"],["reviews","Google reviews","↗"],["media","Media library","▧"],["analytics","Reports","⌁"],["settings","Business profile","⚙"]
 ];
 const $ = (sel, scope = root) => scope.querySelector(sel);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[ch]);
@@ -399,7 +399,7 @@ function renderSettings() {
     ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
     ["googleReviewUrl","Google review request link",p.googleReviewUrl,"url"],["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
     ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
-    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["businessAddress","Registered business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
+    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"],["goldRate24k999","Public 24K / 999 rate per gram (₹)",p.goldRate24k999,"number"],["goldRateUpdatedAt","Rate last checked date",p.goldRateUpdatedAt,"date"]
   ];
   return `
     ${pageHeader("BUSINESS INFORMATION","Business profile","Update public contact details and keep future registration details privately until you are ready to publish them.")}
@@ -409,13 +409,16 @@ function renderSettings() {
       <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800">${esc(p.description)}</textarea></label>
       <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240">${esc(p.hallmarkDisclosure)}</textarea></label>
       <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800">${esc(p.privacyNotice)}</textarea></label>
+      <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate</label>
       <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
+      <label class="checkline span-two"><input name="publicGoldEstimatorEnabled" type="checkbox" ${p.publicGoldEstimatorEnabled?"checked":""}> Publish the 24K / 999 reference rate to the customer gold estimator</label>
+      <div class="notice warning span-two">Do not enable GST unless the business is registered and the details are verified. The public rate is not a live market feed: update it manually and include the date it was checked.</div>
       <div class="form-actions span-two"><button class="primary-btn" type="submit">Save business profile</button><span class="subtle">Changes appear on the public website.</span></div>
     </form></section>`;
 }
 function bindSettingsForm() {
   const form=$("#settings-form");
-  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.gstinPublic=form.elements.gstinPublic.checked;try{const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});state.profile=result.profile;notify("Business profile updated.");}catch(error){notify(error.message);}});
+  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.gstinPublic=form.elements.gstinPublic.checked;values.gstRegistered=form.elements.gstRegistered.checked;values.publicGoldEstimatorEnabled=form.elements.publicGoldEstimatorEnabled.checked;try{const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});state.profile=result.profile;notify("Business profile updated.");}catch(error){notify(error.message);}});
 }
 function renderReviews() {
   return `
@@ -461,6 +464,7 @@ async function renderPage() {
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
     if(state.page==="feedback") { content.innerHTML=renderFeedback();$("#feedback-filter").addEventListener("change",refreshFeedback);$("#refresh-feedback").addEventListener("click",refreshFeedback);await refreshFeedback(); }
     if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
+    if(state.page==="gold") { content.innerHTML=await window.SriHashGoldDesk.render();window.SriHashGoldDesk.bind(); }
     if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
     if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
     if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }
