@@ -1,5 +1,6 @@
 import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, randomReference, isSameOrigin, safeEqual } from "../_lib/http.js";
 import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
+import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
 
 const PROFILE_DEFAULTS = {
   businessName: "SRI HASH Jewellers",
@@ -20,8 +21,15 @@ const PROFILE_DEFAULTS = {
   tradeName: "",
   gstin: "",
   gstinPublic: false,
+  gstRegistered: false,
+  registeredAddress: "",
+  businessState: "",
+  businessStateCode: "",
   businessAddress: "",
   businessPincode: "",
+  publicGoldEstimatorEnabled: false,
+  goldRate24k999: "",
+  goldRateUpdatedAt: "",
   hallmarkDisclosure: "",
   privacyNotice: "We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback. Please do not submit payment details or government identity documents through this website."
 };
@@ -54,7 +62,15 @@ function publicProfile(profile) {
     result.businessAddress = "";
     result.businessPincode = "";
   }
+  const publishRate = Boolean(profile.publicGoldEstimatorEnabled && Number(profile.goldRate24k999) > 0);
+  result.publicGoldEstimatorEnabled = publishRate;
+  result.goldRate24k999 = publishRate ? Number(profile.goldRate24k999) : null;
+  result.goldRateUpdatedAt = publishRate ? profile.goldRateUpdatedAt || "" : "";
   delete result.gstinPublic;
+  delete result.gstRegistered;
+  delete result.registeredAddress;
+  delete result.businessState;
+  delete result.businessStateCode;
   return result;
 }
 function cleanProduct(row) {
@@ -182,8 +198,8 @@ async function deleteMedia(env, mediaId) {
   const media = await env.DB.prepare("SELECT id, object_key FROM media WHERE id=?").bind(mediaId).first();
   if (!media) return false;
   const usage = await env.DB.prepare(
-    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) AS n"
-  ).bind(mediaId, mediaId, mediaId).first();
+    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) + (SELECT COUNT(*) FROM gold_bills WHERE image_media_id=?) AS n"
+  ).bind(mediaId, mediaId, mediaId, mediaId).first();
   if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove its product, gallery or customer-feedback reference first.");
   await env.MEDIA?.delete(media.object_key);
   await env.DB.prepare("DELETE FROM media WHERE id=?").bind(mediaId).run();
@@ -269,8 +285,12 @@ async function handleRequest({ request, env }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < isoToday()) return jsonBodyError("Choose a valid appointment date.");
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return jsonBodyError("Choose an available appointment time.");
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonBodyError("Enter a valid email address.");
-    const service = serviceId ? await env.DB.prepare("SELECT id,title FROM services WHERE id=? AND published=1").bind(serviceId).first() : null;
-    const serviceName = service?.title || text(data.serviceName, 100) || "Jewellery consultation";
+    if (!serviceId) return jsonBodyError("Choose one of the available services.");
+    const service = await env.DB.prepare("SELECT id,title FROM services WHERE id=? AND published=1").bind(serviceId).first();
+    if (!service) return jsonBodyError("Choose a service currently published by the business.");
+    const parsedDate = new Date(date + "T00:00:00Z");
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0,10) !== date) return jsonBodyError("Choose a real calendar date.");
+    const serviceName = service.title;
     const id = newId("book");
     const reference = randomReference();
     const created = nowIso();
@@ -371,7 +391,7 @@ async function handleRequest({ request, env }) {
       const today = new Date().toISOString().slice(0, 10);
       const [views, visitors, products, pending, confirmed, feedbackNew, totalBookings, recentBookings, topProducts, eventTotals] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
-        env.DB.prepare("SELECT COUNT(DISTINCT visitor_key) AS n FROM page_events WHERE created_at>=?").bind(since).first(),
+        env.DB.prepare("SELECT COUNT(DISTINCT visitor_key) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE published=1").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='pending'").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='confirmed' AND appointment_date>=?").bind(today).first(),
@@ -416,8 +436,9 @@ async function handleRequest({ request, env }) {
       const next = { ...current };
       for (const key of PROFILE_FIELDS) {
         if (Object.prototype.hasOwnProperty.call(input, key)) {
-          if (key === "gstinPublic") next[key] = Boolean(input[key]);
-          else next[key] = text(input[key], key === "description" || key === "privacyNotice" ? 1800 : 240);
+          if (["gstinPublic","gstRegistered","publicGoldEstimatorEnabled"].includes(key)) next[key] = Boolean(input[key]);
+          else if (key === "goldRate24k999") next[key] = input[key] === "" || input[key] === null ? "" : Number(input[key]);
+          else next[key] = text(input[key], key === "description" || key === "privacyNotice" ? 1800 : 500);
         }
       }
       next.primaryPhone = normalisePhone(next.primaryPhone);
@@ -430,6 +451,13 @@ async function handleRequest({ request, env }) {
       if (next.gstin && !/^[0-9A-Z]{15}$/.test(next.gstin.toUpperCase())) return jsonBodyError("GSTIN should contain 15 letters and digits.");
       next.gstin = next.gstin.toUpperCase();
       if (next.businessPincode && !/^\d{6}$/.test(next.businessPincode)) return jsonBodyError("Business PIN code must contain six digits.");
+      if (next.publicGoldEstimatorEnabled && (!Number.isFinite(Number(next.goldRate24k999)) || Number(next.goldRate24k999) <= 0)) return jsonBodyError("Enter a valid 24K / 999 rate before publishing it to the customer calculator.");
+      if (next.publicGoldEstimatorEnabled && !/^\d{4}-\d{2}-\d{2}$/.test(String(next.goldRateUpdatedAt || ""))) return jsonBodyError("Enter the date when the published gold rate was last checked.");
+      if (next.goldRate24k999 !== "" && (!Number.isFinite(Number(next.goldRate24k999)) || Number(next.goldRate24k999) < 0 || Number(next.goldRate24k999) > 100000000)) return jsonBodyError("Enter a valid positive 24K / 999 reference rate.");
+      if (next.gstRegistered) {
+        if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(next.gstin)) return jsonBodyError("Enter a structurally valid GSTIN before confirming GST registration.");
+        if (!next.registeredBusinessName || !next.registeredAddress || !next.businessState || !/^[0-9]{2}$/.test(next.businessStateCode)) return jsonBodyError("Complete the registered legal name, registered address, state and state code before confirming GST registration.");
+      }
       await env.DB.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES('profile',?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at")
         .bind(JSON.stringify(next), nowIso()).run();
       return json({ ok: true, profile: next });
