@@ -180,12 +180,31 @@ function calculateGoldBill(input, settings) {
   const taxableValue=roundMoney(beforeDiscount-discountAmount);
   const gstEnabled=Boolean(input.gstEnabled);
   let gstRate=0,gstMode="none",gstAmount=0;
+  const customerName=clean(input.customerName,120);
+  const customerAddress=clean(input.customerAddress,500);
+  const customerGstin=clean(input.customerGstin,15).toUpperCase();
+  const deliveryAddress=clean(input.deliveryAddress,500);
+  const hsnCode=clean(input.hsnCode,8);
+  const quantity=positiveNumber(input.quantity||1,"quantity",100000);
+  const unit=clean(input.unit||"PCS",12).toUpperCase();
+  const placeOfSupply=clean(input.placeOfSupply,80);
+  const placeOfSupplyCode=clean(input.placeOfSupplyCode,2);
   if(gstEnabled) {
     const gstin=String(settings.gstin||"");
+    const supplierStateCode=String(settings.businessStateCode||"");
     if(!settings.gstRegistered || !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new Error("GST billing is disabled until a valid business GSTIN and registration status are configured.");
+    if(!clean(settings.registeredBusinessName,180) || !clean(settings.registeredAddress||settings.shopAddress,500) || !clean(settings.businessState,80) || !/^\d{2}$/.test(supplierStateCode)) throw new Error("Complete the registered business legal name, registered address, state and state code before issuing a GST invoice.");
+    if(!customerName) throw new Error("Enter the recipient's name for the GST invoice.");
+    if(!/^\d{4,8}$/.test(hsnCode)) throw new Error("Enter the HSN code confirmed for this jewellery item.");
+    if(quantity<=0 || !unit) throw new Error("Enter a valid quantity and unit.");
+    if(customerGstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(customerGstin)) throw new Error("Enter a valid recipient GSTIN or leave it blank.");
+    if(customerGstin && !customerAddress) throw new Error("Enter the registered recipient address when a recipient GSTIN is provided.");
+    if(!placeOfSupply || !/^\d{2}$/.test(placeOfSupplyCode)) throw new Error("Enter the place of supply state and state code.");
+    if(customerGstin && customerGstin.slice(0,2)!==placeOfSupplyCode) throw new Error("Recipient GSTIN state code and place-of-supply state code do not match.");
+    if(gstMode==="intra" && placeOfSupplyCode!==supplierStateCode) throw new Error("For intra-state tax, the place-of-supply state code must match the supplier state code.");
+    if(gstMode==="inter" && placeOfSupplyCode===supplierStateCode) throw new Error("For inter-state tax, the place-of-supply state code must differ from the supplier state code.");
+    if(taxableValue>=50000 && !customerGstin && (!customerAddress || !deliveryAddress)) throw new Error("For an unregistered recipient and taxable value of ₹50,000 or more, enter the recipient and delivery addresses.");
     gstRate=3;
-    gstMode=clean(input.gstMode||"intra",20);
-    if(!["intra","inter"].includes(gstMode)) throw new Error("Choose intra-state or inter-state tax treatment.");
     gstAmount=roundMoney(taxableValue*gstRate/100);
   }
   const grandTotal=roundMoney(taxableValue+gstAmount);
@@ -193,7 +212,7 @@ function calculateGoldBill(input, settings) {
   if(input.huid && !/^[A-Z0-9]{6}$/.test(String(input.huid).toUpperCase())) throw new Error("HUID must contain exactly six letters or numbers.");
   const purityLabel=clean(input.purityLabel||"",60) || gradeLabels[Math.round(fineness)] || (purityMode==="touch"?purityValue+" Touch ("+Math.round(fineness)+" fineness)":purityMode==="karat"?purityValue+"K":"Custom fineness "+Math.round(fineness));
   return {
-    customerName:clean(input.customerName,120),customerPhone:clean(input.customerPhone,20),
+    customerName,customerPhone:clean(input.customerPhone,20),customerAddress,customerGstin,deliveryAddress,hsnCode,quantity,unit,placeOfSupply,placeOfSupplyCode,
     itemName:clean(input.itemName||"Gold jewellery",160),huid:clean(input.huid,20),
     description:clean(input.description||"",1000),grossWeight,nonGoldWeight,netGoldWeight,
     purityMode,purityValue,purityLabel,finenessPpt:roundMoney(fineness),
@@ -449,10 +468,18 @@ export async function onRequest(context) {
         const settings=await readSettings(env);
         const calculated=calculateGoldBill(input,settings);
         const billType=calculated.gstEnabled?"tax_invoice":"estimate";
-        const year=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}).slice(0,4);
-        const billNumber="SHJ-"+(billType==="tax_invoice"?"INV":"EST")+"-"+year+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
+        const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit"}).formatToParts(new Date());
+        const calendarYear=Number(parts.find(part=>part.type==="year")?.value);
+        const calendarMonth=Number(parts.find(part=>part.type==="month")?.value);
+        const financialYearStart=calendarMonth>=4?calendarYear:calendarYear-1;
+        const financialYear=String(financialYearStart).slice(-2)+"-"+String(financialYearStart+1).slice(-2);
+        const series=billType==="tax_invoice"?"SHJ":"EST";
+        const sequence=await env.DB.prepare("INSERT INTO bill_sequences(series,financial_year,last_number) VALUES(?,?,1) ON CONFLICT(series,financial_year) DO UPDATE SET last_number=last_number+1 RETURNING last_number").bind(series,financialYear).first();
+        const serial=String(sequence?.last_number||0).padStart(6,"0");
+        const billNumber=series+"/"+financialYear+"/"+serial;
+        if(!sequence || billNumber.length>16) throw new Error("The invoice sequence has reached the supported 16-character limit. Review the invoice series configuration.");
         const billId=id();
-        const snapshot={...calculated,billNumber,billType,businessName:settings.registeredBusinessName||settings.brandName||"SRI HASH Jewellers",businessAddress:settings.shopAddress||settings.serviceArea||"",businessGSTIN:calculated.gstEnabled?settings.gstin:"",generatedAt:new Date().toISOString(),gstRegistered:Boolean(settings.gstRegistered)};
+        const snapshot={...calculated,billNumber,billType,businessName:settings.registeredBusinessName||settings.brandName||"SRI HASH Jewellers",businessAddress:calculated.gstEnabled?(settings.registeredAddress||settings.shopAddress): (settings.shopAddress||settings.serviceArea||""),businessGSTIN:calculated.gstEnabled?settings.gstin:"",businessState:settings.businessState||"",businessStateCode:settings.businessStateCode||"",generatedAt:new Date().toISOString(),gstRegistered:Boolean(settings.gstRegistered)};
         await env.DB.prepare("INSERT INTO gold_bills(id,bill_number,bill_type,customer_name,customer_phone,item_name,gross_weight,non_gold_weight,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,wastage_mode,wastage_percent,wastage_weight,wastage_value,making_method,making_input,making_value,stone_charges,other_charges,hallmarking_charges,discount_amount,taxable_value,gst_rate,gst_mode,gst_amount,grand_total,image_url,bill_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
           .bind(billId,billNumber,billType,calculated.customerName,calculated.customerPhone,calculated.itemName,calculated.grossWeight,calculated.nonGoldWeight,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,calculated.rateBasis,calculated.ratePerGram,calculated.baseGoldValue,calculated.wastageMode,calculated.wastagePercent,calculated.wastageWeight,calculated.wastageValue,calculated.makingMethod,calculated.makingInput,calculated.makingValue,calculated.stoneCharges,calculated.otherCharges,calculated.hallmarkingCharges,calculated.discountAmount,calculated.taxableValue,calculated.gstRate,calculated.gstMode,calculated.gstAmount,calculated.grandTotal,calculated.imageUrl,JSON.stringify(snapshot)).run();
         return json({ok:true,id:billId,bill:snapshot},201);
@@ -485,7 +512,7 @@ export async function onRequest(context) {
       if (action === "settings" && method === "PUT") {
         const data = await bodyJson(request);
         const existing = await readSettings(env);
-        const allowed = ["brandName","tagline","description","phone","alternatePhone","email","serviceArea","shopAddress","mapQuery","openingHours","googleReviewUrl","instagramUrl","facebookUrl","youtubeUrl","registeredBusinessName","gstin","postalCode","businessRegistrationNote","showBusinessIdentifiers","announcement","heroTitle","heroDescription","gstRegistered","publicGoldEstimatorEnabled","goldRate24k999","goldRateUpdatedAt"];
+        const allowed = ["brandName","tagline","description","phone","alternatePhone","email","serviceArea","shopAddress","mapQuery","openingHours","googleReviewUrl","instagramUrl","facebookUrl","youtubeUrl","registeredBusinessName","registeredAddress","businessState","businessStateCode","gstin","postalCode","businessRegistrationNote","showBusinessIdentifiers","announcement","heroTitle","heroDescription","gstRegistered","publicGoldEstimatorEnabled","goldRate24k999","goldRateUpdatedAt"];
         const next = {...existing};
         for (const key of allowed) {
           if (Object.hasOwn(data,key)) {
@@ -495,6 +522,7 @@ export async function onRequest(context) {
         }
         if (next.publicGoldEstimatorEnabled && !(Number(next.goldRate24k999)>0)) return fail("Enter a valid 24K 999 reference rate before publishing the customer estimator.");
         if (next.gstRegistered && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(next.gstin||""))) return fail("Enter a structurally valid GSTIN before enabling GST billing.");
+        if (next.gstRegistered && (!clean(next.registeredBusinessName,180) || !clean(next.registeredAddress||next.shopAddress,500) || !clean(next.businessState,80) || !/^\d{2}$/.test(String(next.businessStateCode||"")))) return fail("Enter the registered legal name, registered address, state and state code before enabling GST billing.");
         await env.DB.prepare("UPDATE site_settings SET data=?,updated_at=CURRENT_TIMESTAMP WHERE id=1").bind(JSON.stringify(next)).run();
         return json({ok:true,settings:next});
       }
