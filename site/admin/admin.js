@@ -256,12 +256,22 @@ function renderGoldProfiles(c,v){
   mount.innerHTML=profiles.map(([number,name,formula,total])=>`<div class="gold-profile-row"><div class="gold-profile-index">${number}</div><div class="gold-profile-copy"><strong>${esc(name)}</strong><small>${esc(formula)}</small></div><b>${moneyINR(Math.max(0,total))}</b></div>`).join("")+'<p class="small muted">These models are comparison examples, not legally prescribed or BIS-standard bill methods. Comparing shops requires the same verified rate, purity, weight, wastage, making, extras, discount and tax treatment.</p>';
 }
 function updateGoldTaxControls(){
-  const enabled=$("#goldGstEnabled"),options=$("#goldTaxOptions"),status=$("#goldGstStatus");
-  const settings=data.settings||{},valid=/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(settings.gstin||""));
-  const available=Boolean(settings.gstRegistered&&valid);
+  const enabled=$("#goldGstEnabled"),options=$("#goldTaxOptions"),details=$("#goldTaxDetails"),status=$("#goldGstStatus");
+  const settings=data.settings||{},valid=/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(settings.gstin||""));
+  const available=Boolean(settings.gstRegistered&&valid&&settings.registeredBusinessName&&settings.registeredAddress&&settings.businessState&&/^[0-9]{2}$/.test(String(settings.businessStateCode||"")));
   enabled.disabled=!available;
-  if(!available){enabled.checked=false;options.hidden=true;status.textContent="GST billing is locked. Complete the business registration settings with an active GSTIN and confirm GST registration first.";}
-  else {options.hidden=!enabled.checked;status.textContent=enabled.checked?"GST is enabled for this bill. The system will calculate 3% on the total taxable jewellery value.":"GST registration is marked as active. Estimates remain non-tax until you enable GST for this bill.";}
+  if(!available){
+    enabled.checked=false;options.hidden=true;if(details)details.hidden=true;
+    status.textContent="GST billing is locked. Complete the registered legal name, registered address, state/state code, active GSTIN and registration confirmation in Business settings.";
+  } else {
+    options.hidden=!enabled.checked;if(details)details.hidden=!enabled.checked;
+    status.textContent=enabled.checked?"GST is enabled for this bill. Complete HSN, recipient and place-of-supply details before creating the tax invoice.":"GST registration is configured. Estimates remain non-tax until you enable GST for this bill.";
+    if(enabled.checked){
+      const form=$("#goldBillForm");
+      if(!form.elements.placeOfSupply.value)form.elements.placeOfSupply.value=settings.businessState;
+      if(!form.elements.placeOfSupplyCode.value)form.elements.placeOfSupplyCode.value=settings.businessStateCode;
+    }
+  }
   const rate=settings.goldRate24k999;
   $("#goldPublicRateSummary").textContent=settings.publicGoldEstimatorEnabled&&Number(rate)>0?moneyINR(rate)+" per gram · 24K / 999 · Updated "+(settings.goldRateUpdatedAt||"date not entered"):"No public gold rate configured.";
 }
@@ -301,7 +311,7 @@ function renderGoldBillPreview(b){
   preview.innerHTML=`<div class="invoice-toolbar"><strong>${esc(b.billNumber)}</strong><div><button class="secondary-button" id="closeGoldBillPreview">Close</button><button class="primary-button" id="printGoldBill">Print / Save PDF</button></div></div>
     <article class="invoice-paper">
       <header class="invoice-head"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>${esc(b.businessName||"SRI HASH Jewellers")}</h2><p>${esc(b.businessAddress||"Business address not configured")}</p>${b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':""}</div><div class="invoice-meta"><strong>${b.billType==="tax_invoice"?"TAX INVOICE":"GOLD VALUATION ESTIMATE"}</strong><span>${esc(b.billNumber)}</span><small>${formatDate(b.generatedAt)}</small><span class="status-pill ${b.status==="void"?"void":"active"}">${esc(b.status||"issued")}</span></div></header>
-      <div class="invoice-customer"><div><span>CUSTOMER</span><strong>${esc(b.customerName||"Walk-in customer")}</strong><small>${esc(b.customerPhone||"")}</small></div><div><span>ITEM</span><strong>${esc(b.itemName)}</strong><small>${esc(b.description||"")}</small></div></div>
+      <div class="invoice-customer"><div><span>CUSTOMER</span><strong>${esc(b.customerName||"Walk-in customer")}</strong><small>${esc(b.customerPhone||"")}</small><small>${esc(b.customerAddress||"")}</small>${b.customerGstin?'<small>Recipient GSTIN: '+esc(b.customerGstin)+'</small>':""}</div><div><span>ITEM</span><strong>${esc(b.itemName)}</strong><small>${esc(b.description||"")}</small><small>${esc(b.hsnCode?"HSN: "+b.hsnCode:"")}</small><small>${esc(b.quantity?String(b.quantity)+" "+(b.unit||"PCS"):"")}</small></div></div></div>
       ${b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item photo">':""}
       <div class="invoice-section-title">GOLD DETAILS</div>
       ${row("Gross weight",Number(b.grossWeight).toFixed(3)+" g")}
@@ -320,12 +330,13 @@ function renderGoldBillPreview(b){
       ${row("Hallmarking charges",moneyINR(b.hallmarkingCharges))}
       ${row("Discount", "− "+moneyINR(b.discountAmount))}
       ${row("Taxable transaction value",moneyINR(b.taxableValue))}
-      ${b.gstEnabled?row(b.gstMode==="inter"?"IGST 3%":"CGST 1.5% + SGST 1.5%",moneyINR(b.gstAmount)):""}
+      ${b.gstEnabled?(b.gstMode==="inter"?row("IGST 3%",moneyINR(b.gstAmount)):row("CGST 1.5%",moneyINR(b.gstAmount/2))+row("SGST 1.5%",moneyINR(b.gstAmount/2))):""}
+      ${b.gstEnabled?row("Place of supply",b.placeOfSupply+" · Code "+b.placeOfSupplyCode):""}
       <div class="invoice-total"><span>${b.gstEnabled?"INVOICE TOTAL":"ESTIMATED TOTAL"}</span><strong>${moneyINR(b.grandTotal)}</strong></div>
       ${b.huid?row("HUID (owner-entered)",b.huid):""}
       <p class="invoice-disclaimer">${b.billType==="tax_invoice"?"Tax invoice generated using the GST registration details configured by the owner. Verify all legal and tax details before issue.":"This is a non-tax estimate, not a GST tax invoice, proof of assay, hallmark certificate, stock confirmation or guaranteed final selling price. Final weight, purity, market rate, making charges, availability and statutory treatment must be verified before sale."}</p>
       ${b.notes?'<p class="invoice-notes"><strong>Notes:</strong> '+esc(b.notes)+'</p>':""}
-      <footer class="invoice-footer">SRI HASH Jewellers · Generated from the private owner portal</footer>
+      <div class="invoice-signature"><span>Authorised signatory</span><div></div></div><footer class="invoice-footer">SRI HASH Jewellers · Generated from the private owner portal</footer>
     </article>`;
   preview.scrollIntoView({behavior:"smooth",block:"start"});
 }
