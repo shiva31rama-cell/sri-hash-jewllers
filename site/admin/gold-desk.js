@@ -148,6 +148,7 @@
       '<section class="panel"><div class="panel-head"><h2>Public reference rate</h2></div><div class="panel-body"><p class="subtle">'+rateText+'</p><button class="secondary-btn" id="gold-settings-link" type="button">Manage rate and registration →</button></div></section>'+
       '<section class="panel"><div class="panel-head"><h2>Purity & testing reference</h2></div><div class="panel-body gold-quick-guide"><p><strong>IS 1417:2016</strong><br>Gold fineness grades and markings.</p><p><strong>IS 1418:2009</strong><br>Gold determination by cupellation / Fire Assay.</p><p><strong>HUID</strong><br>Six-character alphanumeric ID. Verify using BIS Care App.</p><a href="/#gold-quality" target="_blank" rel="noopener">Open public quality guide ↗</a></div></section></aside></div>'+
       '<section class="panel gold-history-panel"><div class="panel-head"><div><h2>Saved estimates and invoices</h2><small>Private to owner portal</small></div><div><button class="action-btn" id="gold-export">Export CSV ↓</button> <button class="action-btn" id="gold-refresh">Refresh ↻</button></div></div><div class="panel-body" id="gold-bill-history"><div class="blank-state">Loading saved bills…</div></div></section><div id="gold-bill-preview" class="gold-bill-preview" hidden></div>';
+    });
   }
   async function loadBills() {
     const host=$("#gold-bill-history");if(!host)return;
