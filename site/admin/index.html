@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#241a18">
+  <title>Owner Portal — SRI HASH Jewellers</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/gold-math.js" defer></script>
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <main class="auth-screen" id="authScreen">
+    <form class="auth-card" id="loginForm">
+      <a href="/" class="auth-brand"><span>SH</span><div><strong>SRI HASH</strong><small>JEWELLERS · OWNER PORTAL</small></div></a>
+      <p class="eyebrow">Private administration</p>
+      <h1>Welcome back.</h1>
+      <p class="muted">Sign in to manage your business website, appointments and catalogue.</p>
+      <label>Admin password<input type="password" name="password" autocomplete="current-password" required minlength="1" autofocus></label>
+      <button class="primary-button full" type="submit">Sign in <span>↗</span></button>
+      <p class="auth-error" id="loginError" role="alert"></p>
+      <a class="back-link" href="/">← Return to website</a>
+    </form>
+  </main>
+
+  <div class="admin-shell" id="adminShell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a href="/" class="side-brand"><span>SH</span><div><strong>SRI HASH</strong><small>OWNER PORTAL</small></div></a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Admin sections">
+        <button class="side-link active" data-tab="overview"><span>◫</span> Overview</button>
+        <button class="side-link" data-tab="catalogue"><span>◇</span> Catalogue</button>
+        <button class="side-link" data-tab="gold"><span>₹</span> Gold desk</button>
+        <button class="side-link" data-tab="services"><span>✳</span> Services</button>
+        <button class="side-link" data-tab="locations"><span>⌖</span> Locations</button>
+        <button class="side-link" data-tab="bookings"><span>▣</span> Bookings <i id="bookingBadge"></i></button>
+        <button class="side-link" data-tab="feedback"><span>☆</span> Feedback & reviews <i id="feedbackBadge"></i></button>
+        <button class="side-link" data-tab="analytics"><span>⌁</span> Reports</button>
+        <button class="side-link" data-tab="settings"><span>⚙</span> Business settings</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="owner-status"><span class="online-dot"></span><div><strong>Owner session</strong><small>Signed in securely</small></div></div><button id="logoutButton" class="logout-button">Sign out ↗</button><a class="view-site" href="/">View public website ↗</a></div>
+    </aside>
+    <section class="main-area">
+      <header class="admin-header">
+        <div class="mobile-brand"><button id="mobileNav" aria-label="Toggle navigation">☰</button><strong>SRI HASH</strong></div>
+        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageTitle">Overview</strong></div>
+        <div class="header-actions"><span class="live-indicator"><i></i> LIVE WEBSITE</span><a href="/" target="_blank" rel="noopener">Open site ↗</a></div>
+      </header>
+      <div class="content-area">
+        <section class="tab-panel active" id="tab-overview">
+          <div class="page-heading"><div><p class="eyebrow">Your business at a glance</p><h1>Overview</h1><p class="muted">A quick look at website activity and customer requests.</p></div><span class="date-label" id="todayLabel"></span></div>
+          <div class="stat-grid" id="statGrid"><div class="stat-card skeleton"></div><div class="stat-card skeleton"></div><div class="stat-card skeleton"></div><div class="stat-card skeleton"></div></div>
+          <div class="overview-grid">
+            <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Latest activity</span><h2>Recent booking requests</h2></div><button class="subtle-button" data-go="bookings">View all →</button></div><div id="recentBookings" class="list-rows"></div></div>
+            <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Your catalogue</span><h2>Most viewed designs</h2></div><button class="subtle-button" data-go="analytics">See report →</button></div><div id="topProducts" class="list-rows"></div></div>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="tab-catalogue">
+          <div class="page-heading"><div><p class="eyebrow">Product and design library</p><h1>Catalogue</h1><p class="muted">Publish real designs, upload photos or videos and keep customer-facing details accurate.</p></div><button class="primary-button" id="newProduct">＋ Add catalogue item</button></div>
+          <div class="toolbar"><input type="search" id="productSearch" placeholder="Search designs…"><select id="productStatusFilter"><option value="all">All statuses</option><option value="active">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select><button class="secondary-button" id="exportCatalogue">Export catalogue CSV ↓</button></div>
+          <div class="panel"><div id="productTable" class="table-wrap"></div></div>
+          <div class="edit-panel" id="productEditor" hidden><div class="panel-heading"><div><span class="eyebrow">Catalogue editor</span><h2 id="productEditorTitle">Add catalogue item</h2></div><button class="icon-button" data-close="productEditor">×</button></div>
+            <form id="productForm" class="edit-form">
+              <input type="hidden" name="id"><div class="form-grid"><label>Design name<input name="name" required maxlength="100" placeholder="e.g. Temple necklace"></label><label>Category<input name="category" required maxlength="60" placeholder="e.g. Necklace"></label>
+              <label class="span-two">Description<textarea name="description" rows="3" maxlength="2000" placeholder="Describe the design, craftsmanship or customer enquiry details…"></textarea></label>
+              <label>Price display (optional)<input name="price_label" maxlength="100" placeholder="e.g. Price on enquiry"></label><label>Status<select name="status"><option value="active">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label>
+              <label class="span-two">Upload image or video<input type="file" id="productMedia" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"><small>Images up to 12 MB · videos up to 60 MB. Uploading may take time on mobile data.</small></label>
+              <label class="span-two">Current media URL<input name="image_url" placeholder="Upload a file above or paste a media path"></label>
+              <input type="hidden" name="media_type" value="image"><input type="hidden" name="sort_order" value="0"></div>
+              <div class="form-actions"><button type="button" class="secondary-button" data-close="productEditor">Cancel</button><button class="primary-button" type="submit">Save catalogue item</button></div><p class="form-feedback" id="productFormFeedback"></p>
+            </form>
+          </div>
+        </section>
+
+        <section class="tab-panel" id="tab-gold">
+          <div class="page-heading"><div><p class="eyebrow">Private valuation & billing workspace</p><h1>Gold desk</h1><p class="muted">Calculate purity-adjusted gold value, compare pricing approaches and create private estimates or GST invoices.</p></div><button class="secondary-button" id="exportGoldBills">Export bill history ↓</button></div>
+          <div class="notice-box"><strong>Important</strong><span>This calculator does not test purity or certify hallmarking. Use a verified rate and measured net gold weight. GST invoice creation stays disabled until the owner confirms GST registration and enters a valid GSTIN. Until then, the system creates non-tax estimates only.</span></div>
+          <div class="gold-workspace-grid">
+            <div class="panel gold-calculator-panel">
+              <div class="panel-heading"><div><span class="eyebrow">New calculation</span><h2>Gold bill calculator</h2></div><span class="status-pill active">ADMIN ONLY</span></div>
+              <form id="goldBillForm" class="edit-form">
+                <div class="form-grid">
+                  <label>Customer name <span class="optional">OPTIONAL</span><input name="customerName" maxlength="120" placeholder="Customer name"></label>
+                  <label>Customer phone <span class="optional">OPTIONAL</span><input name="customerPhone" maxlength="20" inputmode="tel" placeholder="Mobile number"></label>
+                  <label>Item / jewellery description<input name="itemName" required maxlength="160" value="Gold jewellery"></label>
+                  <label>HUID <span class="optional">ONLY IF VERIFIED</span><input name="huid" maxlength="20" placeholder="6-character HUID"></label>
+                  <label class="span-two">Additional item description<textarea name="description" rows="2" maxlength="1000" placeholder="Design, item type or identifying details"></textarea></label>
+                  <div class="span-two gold-tax-details" id="goldTaxDetails" hidden>
+                    <div class="tax-detail-title">GST recipient and supply details</div>
+                    <div class="form-grid">
+                      <label>Recipient GSTIN <span class="optional">OPTIONAL FOR UNREGISTERED CUSTOMER</span><input name="customerGstin" maxlength="15" placeholder="Customer GSTIN, if registered"></label>
+                      <label>HSN code<input name="hsnCode" maxlength="8" inputmode="numeric" placeholder="Confirm with your tax adviser"></label>
+                      <label class="span-two">Recipient billing address<textarea name="customerAddress" rows="2" maxlength="500" placeholder="Required in applicable cases"></textarea></label>
+                      <label class="span-two">Delivery address <span class="optional">IF DIFFERENT</span><textarea name="deliveryAddress" rows="2" maxlength="500" placeholder="Delivery address"></textarea></label>
+                      <label>Place of supply · State<input name="placeOfSupply" maxlength="80" placeholder="State name"></label>
+                      <label>Place of supply · State code<input name="placeOfSupplyCode" maxlength="2" inputmode="numeric" pattern="[0-9]{2}" placeholder="Two digits"></label>
+                      <label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" value="1"></label>
+                      <label>Unit<select name="unit"><option value="PCS">Pieces (PCS)</option><option value="SET">Set (SET)</option><option value="GMS">Grams (GMS)</option></select></label>
+                    </div>
+                  </div>
+                  <label>Gross weight · grams<input name="grossWeight" type="number" step="0.001" min="0.001" required value="10"></label>
+                  <label>Non-gold weight · grams<input name="nonGoldWeight" type="number" step="0.001" min="0" value="0"></label>
+                  <label>Purity input type<select name="purityMode" id="goldPurityMode"><option value="touch">Touch (%)</option><option value="fineness">Fineness (parts per 1000)</option><option value="karat">Carat (K)</option></select></label>
+                  <label>Purity value<input name="purityValue" id="goldPurityValue" type="number" step="0.1" min="0.1" max="1000" value="91.6" required></label>
+                  <label>Purity label <span class="optional">OPTIONAL</span><input name="purityLabel" maxlength="60" placeholder="e.g. 22K / 916"></label>
+                  <label>Gold rate basis<select name="rateBasis"><option value="24k999">24K / 999 reference rate</option><option value="selected_purity">Rate already matches selected purity</option></select></label>
+                  <label class="span-two">Gold rate · ₹ per gram<input name="ratePerGram" type="number" min="0.01" step="0.01" required placeholder="Set today's verified rate"><small>Do not apply the purity factor twice. For a rate already quoted for the selected touch, choose the second option.</small></label>
+                  <label>Wastage calculation<select name="wastageMode"><option value="none">No wastage</option><option value="weight_pct">Additional gold weight (%)</option><option value="value_pct">Percentage of base gold value</option></select></label>
+                  <label>Wastage percentage<input name="wastagePercent" type="number" min="0" max="100" step="0.01" value="0"></label>
+                  <label>Making charge method<select name="makingMethod"><option value="per_gram">₹ per net gold gram</option><option value="percent">% of gold + wastage value</option><option value="flat">Fixed amount per item</option></select></label>
+                  <label>Making charge value<input name="makingInput" type="number" min="0" step="0.01" value="0"></label>
+                  <label>Stone charges · ₹<input name="stoneCharges" type="number" min="0" step="0.01" value="0"></label>
+                  <label>Other charges · ₹<input name="otherCharges" type="number" min="0" step="0.01" value="0"></label>
+                  <label>Hallmarking charges · ₹<input name="hallmarkingCharges" type="number" min="0" step="0.01" value="0"></label>
+                  <label>Discount · ₹<input name="discountAmount" type="number" min="0" step="0.01" value="0"></label>
+                  <label class="span-two">Upload item photo <span class="optional">OPTIONAL · IMAGE UP TO 12 MB</span><input type="file" id="goldBillPhoto" accept="image/jpeg,image/png,image/webp,image/avif"><small>Only use a customer-approved item image. The photo is stored in the business media bucket.</small></label>
+                  <input type="hidden" name="imageUrl">
+                  <label class="span-two">Private calculation notes<textarea name="notes" rows="2" maxlength="1200" placeholder="Optional notes for your records"></textarea></label>
+                </div>
+                <div class="gold-tax-box">
+                  <label class="checkbox-label"><input name="gstEnabled" id="goldGstEnabled" type="checkbox"><span>Create a GST tax invoice (only if the business is registered)</span></label>
+                  <div class="gold-tax-options" id="goldTaxOptions" hidden><label>Tax treatment<select name="gstMode"><option value="intra">Within state · CGST 1.5% + SGST 1.5%</option><option value="inter">Inter-state · IGST 3%</option></select></label><p class="small">GST calculation is applied to the total jewellery transaction value. Confirm the correct tax treatment before issuing an invoice.</p></div>
+                  <div class="form-feedback" id="goldGstStatus">GST billing is currently off. Estimates will not include GST.</div>
+                </div>
+                <div class="gold-live-result" id="goldLiveResult">
+                  <div class="live-result-head"><span>LIVE CALCULATION</span><strong id="goldLiveGrandTotal">₹ 0.00</strong></div>
+                  <div class="result-grid" id="goldLiveBreakdown"><div><span>Net gold weight</span><b>—</b></div><div><span>Fineness</span><b>—</b></div><div><span>Gold value</span><b>—</b></div><div><span>Wastage value</span><b>—</b></div><div><span>Making</span><b>—</b></div><div><span>GST / total</span><b>—</b></div></div>
+                  <small id="goldLiveMethod">Enter a verified rate and weight to calculate.</small>
+                </div>
+                <div class="form-actions"><button type="reset" class="secondary-button" id="resetGoldForm">Reset</button><button type="submit" class="primary-button" id="saveGoldBill">Save estimate</button></div>
+                <p class="form-feedback" id="goldBillFeedback"></p>
+              </form>
+            </div>
+            <aside class="gold-side-column">
+              <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Method comparison</span><h2>10 pricing models</h2></div></div><p class="small muted">These are comparison profiles, not ten official BIS formulae. Results depend on the same item, rate and charges entered on the left.</p><div id="goldProfiles" class="gold-profile-list"><div class="empty-state">Enter calculation values to compare pricing profiles.</div></div></div>
+              <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Rate publishing</span><h2>Public estimator rate</h2></div></div><p class="small muted">Update the verified 24K / 999 reference rate that customers may use in the public calculator.</p><div id="goldPublicRateSummary" class="gold-rate-summary">No public rate configured.</div><button class="secondary-button full-width" data-go="settings">Manage published rate →</button></div>
+              <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Purity & testing</span><h2>Quality reference</h2></div></div><div class="gold-quality-list"><p><strong>IS 1417:2016</strong><br>Gold and gold alloys — fineness and marking specification.</p><p><strong>IS 1418:2009</strong><br>Gold determination by cupellation (Fire Assay).</p><p><strong>IS 15820:2024</strong><br>Requirements for Assaying and Hallmarking Centres.</p><p><strong>Reminder:</strong> XRF is a surface screening tool, not a substitute for an authorised purity certificate.</p><a href="https://www.bis.gov.in/hallmarking-jewellers/" target="_blank" rel="noopener">Read BIS jeweller guidance ↗</a></div></div>
+            </aside>
+          </div>
+          <div class="panel gold-history-panel"><div class="panel-heading"><div><span class="eyebrow">Saved privately</span><h2>Gold bill history</h2></div><button class="subtle-button" id="refreshGoldBills">Refresh ↻</button></div><div id="goldBillHistory" class="table-wrap"><div class="empty-state">Loading saved bills…</div></div></div>
+          <div class="gold-print-preview" id="goldBillPreview" hidden></div>
+        </section>
+
+        <section class="tab-panel" id="tab-services">
+          <div class="page-heading"><div><p class="eyebrow">What customers can ask for</p><h1>Services</h1><p class="muted">Only list services your business actually provides.</p></div><button class="primary-button" id="newService">＋ Add service</button></div>
+          <div class="panel"><div id="serviceList" class="management-list"></div></div>
+          <div class="edit-panel" id="serviceEditor" hidden><div class="panel-heading"><div><span class="eyebrow">Service editor</span><h2 id="serviceEditorTitle">Add service</h2></div><button class="icon-button" data-close="serviceEditor">×</button></div><form id="serviceForm" class="edit-form"><input type="hidden" name="id"><div class="form-grid"><label>Service name<input name="name" required maxlength="100"></label><label>Status<select name="status"><option value="active">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label class="span-two">Description<textarea name="description" rows="3" maxlength="2000"></textarea></label></div><div class="form-actions"><button type="button" class="secondary-button" data-close="serviceEditor">Cancel</button><button class="primary-button">Save service</button></div><p class="form-feedback" id="serviceFormFeedback"></p></form></div>
+        </section>
+
+        <section class="tab-panel" id="tab-locations">
+          <div class="page-heading"><div><p class="eyebrow">Where customers can reach you</p><h1>Locations</h1><p class="muted">Add verified business locations or the service areas you genuinely cover.</p></div><button class="primary-button" id="newLocation">＋ Add location</button></div>
+          <div class="panel"><div id="locationList" class="management-list"></div></div>
+          <div class="edit-panel" id="locationEditor" hidden><div class="panel-heading"><div><span class="eyebrow">Location editor</span><h2 id="locationEditorTitle">Add location</h2></div><button class="icon-button" data-close="locationEditor">×</button></div><form id="locationForm" class="edit-form"><input type="hidden" name="id"><div class="form-grid"><label>Location label<input name="label" required maxlength="100" placeholder="Main business location"></label><label>Status<select name="status"><option value="active">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label class="span-two">Full address<textarea name="address" rows="2" maxlength="500"></textarea></label><label>Google Maps link<input name="map_url" type="url" placeholder="https://maps.google.com/…"></label><label>Contact number<input name="phone" maxlength="20"></label><label>Hours<input name="hours" maxlength="120"></label></div><div class="form-actions"><button type="button" class="secondary-button" data-close="locationEditor">Cancel</button><button class="primary-button">Save location</button></div><p class="form-feedback" id="locationFormFeedback"></p></form></div>
+        </section>
+
+        <section class="tab-panel" id="tab-bookings">
+          <div class="page-heading"><div><p class="eyebrow">Customer appointment requests</p><h1>Bookings</h1><p class="muted">Requests stay pending until your team confirms a date and time.</p></div><button class="secondary-button" id="exportBookings">Export booking report ↓</button></div>
+          <div class="notice-box"><strong>Booking rule</strong><span>These are unpaid appointment requests. Never mark an appointment confirmed until you have checked availability and contacted the customer.</span></div>
+          <div class="toolbar"><input type="search" id="bookingSearch" placeholder="Search name, phone or reference…"><select id="bookingStatusFilter"><option value="all">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="reschedule_requested">Reschedule requested</option><option value="completed">Completed</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></div>
+          <div class="panel"><div id="bookingList" class="booking-list"></div></div>
+        </section>
+
+        <section class="tab-panel" id="tab-feedback">
+          <div class="page-heading"><div><p class="eyebrow">Customer voice</p><h1>Feedback & reviews</h1><p class="muted">Review private website feedback. Publish only when the customer gave permission.</p></div></div>
+          <div class="panel google-review-panel">
+            <div class="panel-heading"><div><span class="eyebrow">Google Business Profile</span><h2>Google reviews</h2></div><button class="secondary-button" id="syncGoogleReviews">Refresh Google reviews ↻</button></div>
+            <div id="googleReviewSummary" class="google-review-summary"><div class="empty-state">Review information will load when you open this section.</div></div>
+            <div id="googleReviewList" class="google-review-list"></div>
+          </div>
+          <div class="toolbar" style="margin-top:15px"><select id="feedbackStatusFilter"><option value="all">All website feedback</option><option value="pending">Needs review</option><option value="published">Published</option><option value="rejected">Rejected</option></select></div>
+          <div class="panel"><div id="feedbackList" class="feedback-list"></div></div>
+        </section>
+
+        <section class="tab-panel" id="tab-analytics">
+          <div class="page-heading"><div><p class="eyebrow">Understand what customers use</p><h1>Reports</h1><p class="muted">Daily aggregate counts from this website. No raw IP address or cross-site identity tracking is stored.</p></div><button class="secondary-button" id="refreshAnalytics">Refresh report ↻</button></div>
+          <div class="toolbar date-toolbar"><label>From<input type="date" id="reportFrom"></label><label>To<input type="date" id="reportTo"></label><button class="primary-button" id="runReport">Run report</button></div>
+          <div id="analyticsTotals" class="stat-grid analytics-stats"></div>
+          <div class="panel"><div class="panel-heading"><div><span class="eyebrow">Catalogue performance</span><h2>Most viewed designs</h2></div></div><div id="analyticsProducts" class="list-rows"></div></div>
+          <p class="report-footnote">Analytics are aggregate counters, not unique visitor identities. A single person can generate multiple views. Use the date range to compare activity; do not interpret page views as confirmed customers.</p>
+        </section>
+
+        <section class="tab-panel" id="tab-settings">
+          <div class="page-heading"><div><p class="eyebrow">Owner-managed information</p><h1>Business settings</h1><p class="muted">Edit the public business profile without changing website code.</p></div><button class="primary-button" form="settingsForm" type="submit">Save changes</button></div>
+          <form id="settingsForm" class="settings-grid">
+            <div class="panel settings-panel"><div class="panel-heading"><div><span class="eyebrow">Brand</span><h2>Website identity</h2></div></div><div class="edit-form"><label>Public business name<input name="brandName" required maxlength="120"></label><label>Short tagline<input name="tagline" maxlength="160"></label><label>Hero heading<input name="heroTitle" maxlength="180"></label><label>Hero description<textarea name="heroDescription" rows="3" maxlength="1000"></textarea></label><label>Business description<textarea name="description" rows="4" maxlength="2000"></textarea></label><label>Announcement banner<input name="announcement" maxlength="220" placeholder="Leave blank to hide"></label></div></div>
+            <div class="panel settings-panel"><div class="panel-heading"><div><span class="eyebrow">Contact & location</span><h2>How customers reach you</h2></div></div><div class="edit-form"><label>Primary phone<input name="phone" maxlength="20"></label><label>Alternate phone<input name="alternatePhone" maxlength="20"></label><label>Email<input name="email" type="email" maxlength="160"></label><label>Service area<input name="serviceArea" maxlength="180" placeholder="Town / district / coverage"></label><label>Exact shop address<textarea name="shopAddress" rows="2" maxlength="500" placeholder="Only enter this when you have a confirmed public address"></textarea></label><label>Map search query<input name="mapQuery" maxlength="300" placeholder="Address or verified Google Maps place link"></label><label>Business hours<input name="openingHours" maxlength="160"></label></div></div>
+            <div class="panel settings-panel"><div class="panel-heading"><div><span class="eyebrow">Online presence</span><h2>Social & Google</h2></div></div><div class="edit-form"><label>Google review link<input name="googleReviewUrl" type="url" maxlength="500" placeholder="Paste your official Google review link"></label><label>Instagram URL<input name="instagramUrl" type="url" maxlength="500"></label><label>Facebook URL<input name="facebookUrl" type="url" maxlength="500"></label><label>YouTube URL<input name="youtubeUrl" type="url" maxlength="500"></label></div></div>
+            <div class="panel settings-panel"><div class="panel-heading"><div><span class="eyebrow">Business registration</span><h2>Optional legal details</h2></div></div><div class="edit-form"><p class="muted small">These fields are private to the admin until you enable public display. Add only verified details from official registration documents.</p><label>Registered legal name<input name="registeredBusinessName" maxlength="180"></label><label>Registered address<textarea name="registeredAddress" rows="2" maxlength="500" placeholder="Principal place of business from GST registration"></textarea></label><label>Business state<input name="businessState" maxlength="80" placeholder="State as registered"></label><label>Business state code<input name="businessStateCode" maxlength="2" inputmode="numeric" pattern="[0-9]{2}" placeholder="Two digits"></label><label>GSTIN<input name="gstin" maxlength="15" placeholder="15-character GSTIN"></label><label>Postal PIN code<input name="postalCode" inputmode="numeric" maxlength="6"></label><label>Registration note<textarea name="businessRegistrationNote" rows="2" maxlength="500" placeholder="Optional owner-only note"></textarea></label><label class="checkbox-label"><input name="gstRegistered" type="checkbox"><span>I confirm this business is currently GST registered and the GSTIN above is active</span></label><label class="checkbox-label"><input name="showBusinessIdentifiers" type="checkbox"><span>Show legal name, GSTIN and PIN on the public website</span></label><div class="notice-box"><strong>Do not guess these values.</strong><span>A GSTIN is different from a postal PIN code. Leave all fields blank until the correct registered details are available. This checkbox records your confirmation; it does not independently verify registration.</span></div></div></div><div class="panel settings-panel"><div class="panel-heading"><div><span class="eyebrow">Customer gold estimator</span><h2>Published gold rate</h2></div></div><div class="edit-form"><label>24K / 999 reference rate · ₹ per gram<input name="goldRate24k999" type="number" min="0" step="0.01" placeholder="Set manually from a trusted rate source"></label><label>Rate last updated<input name="goldRateUpdatedAt" type="date"></label><label class="checkbox-label"><input name="publicGoldEstimatorEnabled" type="checkbox"><span>Publish this reference rate to the public gold estimator</span></label><div class="notice-box"><strong>Rate accuracy</strong><span>Update the rate manually when you verify it. The website does not claim a live market feed. Customers will see the last-updated date and a reminder to confirm the rate.</span></div></div></div>
+            <div class="settings-submit"><button class="primary-button" type="submit">Save business settings</button><p class="form-feedback" id="settingsFeedback"></p></div>
+          </form>
+        </section>
+      </div>
+    </section>
+  </div>
+  <div class="toast" id="adminToast" role="status" aria-live="polite"></div>
+</body>
+</html>
