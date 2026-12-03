@@ -1,7 +1,7 @@
 const SESSION_COOKIE = "shj_session";
 const SESSION_TTL = 12 * 60 * 60;
 const MAX_JSON_BYTES = 32 * 1024;
-const ALLOWED_EVENTS = new Set(["page_view","product_view","whatsapp_click","booking_start","booking_submit","google_review_click","map_click","catalogue_filter"]);
+const ALLOWED_EVENTS = new Set(["page_view","product_view","whatsapp_click","booking_start","booking_submit","google_review_click","map_click","catalogue_filter","visitor_consent"]);
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -91,6 +91,17 @@ async function track(env, eventType, targetId = "", visitorId = "") {
     await env.DB.prepare("INSERT OR IGNORE INTO analytics_visitors(day,visitor_hash) VALUES(?,?)").bind(day,visitorHash).run();
   }
 }
+async function rateLimitPublic(request, env, scope, limit) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const bucketKey = await sha256(scope + "|" + ip + "|" + (env.ADMIN_SESSION_SECRET || "public"));
+  const now = Math.floor(Date.now()/1000);
+  const cutoff = now - 900;
+  await env.DB.prepare(
+    "INSERT INTO api_rate_limits(bucket_key,window_start,request_count) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET request_count=CASE WHEN window_start<=? THEN 1 ELSE request_count+1 END,window_start=CASE WHEN window_start<=? THEN ? ELSE window_start END"
+  ).bind(bucketKey,now,cutoff,cutoff,now).run();
+  const row = await env.DB.prepare("SELECT request_count FROM api_rate_limits WHERE bucket_key=?").bind(bucketKey).first();
+  return Number(row?.request_count || 0) > limit;
+}
 async function verifyPassword(password, encoded) {
   const parts = String(encoded || "").split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
@@ -113,7 +124,7 @@ async function authThrottle(request, env) {
   const row = await env.DB.prepare("SELECT attempts,locked_until FROM login_attempts WHERE ip_hash=?").bind(hash).first();
   const now = Math.floor(Date.now()/1000);
   if (row?.locked_until > now) return { blocked:true, hash, wait:row.locked_until-now };
-  return { blocked:false, hash, attempts:row?.attempts || 0 };
+  return { blocked:false, hash, attempts:row?.locked_until > 0 ? 0 : (row?.attempts || 0) };
 }
 async function recordLoginFailure(env, throttle) {
   const attempts = (throttle.attempts || 0) + 1;
@@ -196,21 +207,33 @@ export async function onRequest(context) {
     }
 
     if (area === "booking" && method === "POST") {
+      if (await rateLimitPublic(request,env,"booking",10)) return fail("Too many booking requests. Please try again later.",429);
       const data = await bodyJson(request);
       if (clean(data.website,120)) return json({ok:true}); // honeypot
       const name = clean(data.name,100);
       const phone = clean(data.phone,20).replace(/[\s()-]/g,"");
       const email = clean(data.email,160);
       const serviceId = clean(data.serviceId,80);
-      const serviceName = clean(data.serviceName,100);
+      let serviceName = "";
       const date = clean(data.date,10);
       const time = clean(data.time,40);
       const notes = clean(data.notes,1200);
+      const parsedDate = new Date(date + "T00:00:00Z");
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
+      const localToday = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
       if (name.length < 2) return fail("Enter your name.");
       if (!/^\+?\d{10,13}$/.test(phone)) return fail("Enter a valid phone number.");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < new Date().toISOString().slice(0,10)) return fail("Choose a valid future date.");
-      if (!serviceName) return fail("Select a service or consultation type.");
-      const ref = "SHJ-" + Math.random().toString(36).slice(2,7).toUpperCase();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
+      if (!validDate || date < localToday) return fail("Choose a valid future date.");
+      if (!time) return fail("Choose your preferred time.");
+      if (serviceId === "general") {
+        serviceName = "General enquiry / consultation";
+      } else {
+        const service = await env.DB.prepare("SELECT name FROM services WHERE id=? AND status='active'").bind(serviceId).first();
+        if (!service) return fail("Choose one of the currently available services.");
+        serviceName = clean(service.name,100);
+      }
+      const ref = "SHJ-" + Math.random().toString(36).slice(2,9).toUpperCase();
       await env.DB.prepare("INSERT INTO bookings(id,booking_code,customer_name,phone,email,service_id,service_name,preferred_date,preferred_time,notes) VALUES(?,?,?,?,?,?,?,?,?,?)")
         .bind(id(),ref,name,phone,email,serviceId,serviceName,date,time,notes).run();
       await track(env,"booking_submit",serviceId || serviceName);
@@ -218,6 +241,7 @@ export async function onRequest(context) {
     }
 
     if (area === "feedback" && method === "POST") {
+      if (await rateLimitPublic(request,env,"feedback",8)) return fail("Too many feedback submissions. Please try again later.",429);
       const form = await request.formData();
       const name = clean(form.get("name"),100);
       const phone = clean(form.get("phone"),20).replace(/[\s()-]/g,"");
@@ -284,6 +308,7 @@ export async function onRequest(context) {
           env.DB.prepare("SELECT COUNT(*) AS total FROM bookings WHERE status IN ('pending','reschedule_requested')").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM feedback WHERE status='pending'").first(),
           env.DB.prepare("SELECT COALESCE(SUM(event_count),0) AS total FROM analytics_daily WHERE event_type='page_view'").first(),
+          env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM analytics_visitors WHERE day >= date('now','-29 days')").first(),
           env.DB.prepare("SELECT target_id AS product_id,SUM(event_count) AS views FROM analytics_daily WHERE event_type='product_view' AND target_id<>'' GROUP BY target_id ORDER BY views DESC LIMIT 5").all(),
           env.DB.prepare("SELECT booking_code,customer_name,service_name,preferred_date,status,created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all()
         ]);
