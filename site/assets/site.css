@@ -86,3 +86,22 @@
 .standards-reference-grid a{font-size:8px;font-weight:700;color:#906b40}
 @media(max-width:900px){.standards-reference-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.standards-reference{padding:17px 13px}.standards-reference-grid{grid-template-columns:1fr}}
+
+
+/* Customer-facing light / dark theme */
+.public-theme-toggle{border:1px solid var(--line);background:transparent;color:var(--ink);padding:10px 12px;font-size:10px;cursor:pointer;white-space:nowrap}
+:root[data-theme="dark"]{--ink:#eee8dc;--ink-2:#d0c4b2;--muted:#b5aa99;--line:#494238;--paper:#171512;--white:#24211c;--gold:#d0b174;--gold-light:#e1c997;--shadow:0 22px 65px rgba(0,0,0,.28)}
+:root[data-theme="dark"] body{background:var(--paper);color:var(--ink)}
+:root[data-theme="dark"] .site-header{background:rgba(27,24,20,.96);border-color:var(--line)}
+:root[data-theme="dark"] .main-nav>a:not(.nav-cta){color:#d0c4b2}
+:root[data-theme="dark"] .intro-strip,:root[data-theme="dark"] .section,:root[data-theme="dark"] .approach-section,:root[data-theme="dark"] .feedback-section{background:var(--paper);color:var(--ink)}
+:root[data-theme="dark"] .section-aside,:root[data-theme="dark"] .intro-detail,:root[data-theme="dark"] .quality-card p,:root[data-theme="dark"] .approach-copy p{color:var(--muted)}
+:root[data-theme="dark"] .panel,:root[data-theme="dark"] .booking-card,:root[data-theme="dark"] .quality-card,:root[data-theme="dark"] .standards-reference-grid article{background:#24211c;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .field input,:root[data-theme="dark"] .field select,:root[data-theme="dark"] .field textarea,:root[data-theme="dark"] .search-box input{background:#191713;color:#f3eadb;border-color:#51483c}
+:root[data-theme="dark"] .purity-table-wrap,:root[data-theme="dark"] .standards-reference{background:#24211c;border-color:var(--line)}
+:root[data-theme="dark"] .purity-reference td,:root[data-theme="dark"] .purity-reference th{color:#e9dfcf;border-color:#494238}
+:root[data-theme="dark"] .standards-reference-grid span,:root[data-theme="dark"] .standards-reference-heading p{color:var(--muted)}
+:root[data-theme="dark"] .catalog-toolbar,:root[data-theme="dark"] .catalog-foot{color:var(--muted)}
+:root[data-theme="dark"] .product-card,:root[data-theme="dark"] .service-card,:root[data-theme="dark"] .gallery-item{background:#24211c;border-color:var(--line)}
+:root[data-theme="dark"] .product-card h3,:root[data-theme="dark"] .service-card h3,:root[data-theme="dark"] .gallery-caption h3{color:#f1e8da}
+@media(max-width:740px){.public-theme-toggle{padding:8px 10px}.main-nav .public-theme-toggle{width:100%;text-align:left}}
