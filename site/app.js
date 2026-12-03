@@ -9,6 +9,7 @@ const fallbackSettings = {
   heroDescription:"Thoughtful guidance, personal choices, and a simpler way to discuss the jewellery you have in mind."
 };
 let state = {settings:fallbackSettings,products:[],services:[],locations:[],feedback:[],category:"All"};
+const viewedProducts = new Set();
 
 function escapeHtml(value="") {
   return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -90,9 +91,16 @@ function renderProducts() {
     <div class="product-media">${productVisual(p)}<span class="product-meta">${escapeHtml(p.category||"Design")}</span></div>
     <div class="product-info"><span class="product-category">DESIGN ${String(index+1).padStart(2,"0")}</span><h3>${escapeHtml(p.name)}</h3><p>${escapeHtml(p.description || "Ask our team about this design.")}</p>
     <div class="product-footer"><span class="product-label">${escapeHtml(p.priceLabel || "Details on enquiry")}</span><button type="button" class="product-enquire" data-enquire="${escapeHtml(p.id)}">ENQUIRE <span>↗</span></button></div></div></article>`).join("");
-  $$("#productGrid [data-enquire]").forEach(button=>button.addEventListener("click",()=>{
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(entries=>entries.forEach(entry=>{
+      if(entry.isIntersecting){const productId=entry.target.dataset.productView;if(productId&&!viewedProducts.has(productId)){viewedProducts.add(productId);postTrack("product_view",productId);}observer.unobserve(entry.target);}
+    }),{threshold:0.35});
+    $("#productGrid [data-product-view]").forEach(card=>{if(!viewedProducts.has(card.dataset.productView))observer.observe(card);});
+  } else {
+    $("#productGrid [data-product-view]").forEach(card=>{const productId=card.dataset.productView;if(!viewedProducts.has(productId)){viewedProducts.add(productId);postTrack("product_view",productId);}});
+  }
+  $("#productGrid [data-enquire]").forEach(button=>button.addEventListener("click",()=>{
     const product=products.find(p=>p.id===button.dataset.enquire);
-    postTrack("product_view",product.id);
     const phone=phoneDigits(state.settings.phone || fallbackSettings.phone);
     const message=`Hello ${state.settings.brandName}. I would like to enquire about ${product.name} (${product.category}). Please share the available options and specifications.`;
     window.open("https://wa.me/"+(phone.length===10?"91":"")+phone+"?text="+encodeURIComponent(message),"_blank","noopener,noreferrer");
@@ -111,7 +119,7 @@ function renderFeedback() {
   const wall=$("#feedbackWall"), items=state.feedback||[];
   if(!items.length) { wall.hidden=true; return; }
   wall.hidden=false;
-  wall.innerHTML=items.map(item=>`<article class="feedback-quote"><div class="stars">${"★".repeat(Number(item.rating)||0)}${"☆".repeat(5-(Number(item.rating)||0))}</div><p>“${escapeHtml(item.message)}”</p><small>${escapeHtml(item.customer_name||"Customer")} · Shared feedback</small></article>`).join("");
+  wall.innerHTML=items.map(item=>`<article class="feedback-quote"><div class="stars">${"★".repeat(Number(item.rating)||0)}${"☆".repeat(5-(Number(item.rating)||0))}</div><p>“${escapeHtml(item.message)}”</p>${item.media_url?`<img src="${escapeHtml(item.media_url)}" alt="Customer-shared feedback image" loading="lazy" style="max-width:100%;max-height:180px;object-fit:cover">`:""}<small>${escapeHtml(item.customer_name||"Customer")} · Shared feedback</small></article>`).join("");
 }
 async function loadPublicData() {
   try {
