@@ -71,7 +71,14 @@ function renderAuth(mode = "login", message = "") {
   });
 }
 function shell() {
-  const links = NAV.map(([id,label,icon]) => `<button type="button" data-page="${id}" class="${state.page === id ? "active" : ""}"><span class="nav-icon">${icon}</span><span>${label}</span></button>`).join("");
+  const navGroups = [
+    ["OVERVIEW",["dashboard"]],
+    ["CUSTOMERS",["bookings","feedback"]],
+    ["STOREFRONT",["products","gallery","services","locations"]],
+    ["BILLING",["gold"]],
+    ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
+  ];
+  const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${item[2]}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
