@@ -8,6 +8,7 @@
   <title>SRI HASH Jewellers | Jewellery, chosen with care</title>
   <link rel="icon" href="/assets/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/gold-math.js" defer></script>
   <script src="/assets/site.js" defer></script>
 </head>
 <body>
@@ -27,6 +28,8 @@
       <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open menu"><span></span><span></span></button>
       <nav class="main-nav" id="main-nav" aria-label="Main navigation">
         <a href="#collection">Collection</a>
+        <a href="#gold-estimator">Gold value</a>
+        <a href="#gold-quality">Purity guide</a>
         <a href="#services">Services</a>
         <a href="#gallery">Gallery</a>
         <a href="#about">Our approach</a>
@@ -82,6 +85,76 @@
         </div>
         <div class="product-grid" id="product-grid" aria-live="polite"><div class="loading-line">Preparing the collection…</div></div>
         <div class="catalog-foot"><span id="catalog-count">Browse the latest reference designs</span><span>Specifications and prices are confirmed directly.</span></div>
+      </div>
+    </section>
+
+    <section class="section gold-estimator-section" id="gold-estimator">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow">GOLD VALUE ESTIMATOR</p><h2>See how the<br><em>gold value is built.</em></h2></div>
+          <p class="section-aside">Estimate the metal value using a 24K / 999 reference rate, purity, weight and simple assumptions for making and wastage. This is an educational estimate, not a shop quotation.</p>
+        </div>
+        <div class="gold-estimator-layout">
+          <form id="public-gold-form" class="panel gold-estimator-form">
+            <div class="gold-rate-note" id="public-gold-rate-note">A reference rate has not been published by the business. Enter a trusted 24K / 999 rate below.</div>
+            <div class="gold-fields">
+              <label class="field"><span>Gold weight · grams</span><input id="public-gold-weight" type="number" min="0.001" max="100000" step="0.001" value="1" required></label>
+              <label class="field"><span>Purity / Touch</span><select id="public-gold-touch">
+                <option value="85">85 Touch · custom input</option><option value="87">87 Touch · custom input</option>
+                <option value="91.6" selected>91.6 Touch · 22K / 916 reference</option><option value="95.8">95.8 Touch · 23K / 958 reference</option>
+                <option value="99.5">99.5 Touch · 24KS / 995 reference</option><option value="99.9">99.9 Touch · 24KF / 999 reference</option>
+                <option value="75">75 Touch · 18K / 750 reference</option><option value="58.5">58.5 Touch · 14K / 585 reference</option>
+              </select></label>
+              <label class="field"><span>24K / 999 reference rate · ₹ / g</span><input id="public-gold-rate" type="number" min="0.01" max="100000000" step="0.01" placeholder="Enter rate per gram" required></label>
+              <label class="field"><span>Making charges · ₹ / g</span><input id="public-making-charge" type="number" min="0" max="1000000" step="0.01" value="0"></label>
+              <label class="field"><span>Wastage assumption · %</span><input id="public-wastage" type="number" min="0" max="100" step="0.01" value="0"></label>
+            </div>
+            <button class="primary-btn" type="submit">Calculate estimate ↗</button>
+            <p class="field-help">You can change the rate and assumptions to compare estimates. This calculator does not verify today's market rate or the actual purity of an item.</p>
+          </form>
+          <aside class="gold-estimate-result" id="public-gold-result" aria-live="polite">
+            <div class="result-overline">ESTIMATED METAL + SELECTED CHARGES</div>
+            <strong class="estimate-total" id="public-estimated-total">₹ —</strong>
+            <div class="estimate-breakdown">
+              <div><span>Fine-gold content · approx.</span><b id="public-fine-content">—</b></div>
+              <div><span>Base gold value</span><b id="public-base-value">—</b></div>
+              <div><span>Wastage value</span><b id="public-wastage-value">—</b></div>
+              <div><span>Making charges</span><b id="public-making-value">—</b></div>
+              <div class="estimate-grand"><span>Estimated total</span><b id="public-total-value">—</b></div>
+            </div>
+            <small id="public-gold-rate-updated">No tax, stone value, hallmarking charge, other charges or discount included. Confirm all components with the seller.</small>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section gold-quality-section" id="gold-quality">
+      <div class="shell">
+        <div class="section-heading section-heading-compact">
+          <div><p class="eyebrow">PURITY & CUSTOMER CHECKS</p><h2>Know the marks.<br><em>Ask the right questions.</em></h2></div>
+          <p class="section-aside">A calculator estimates value. It does not test, certify or hallmark jewellery. Use BIS information and an appropriate recognised testing centre for purity verification.</p>
+        </div>
+        <div class="purity-table-wrap">
+          <table class="purity-reference">
+            <thead><tr><th>Grade reference</th><th>Fineness</th><th>Gold content</th><th>Standard reference</th></tr></thead>
+            <tbody>
+              <tr><td>14K</td><td>585 ppt</td><td>58.5%</td><td>IS 1417 reference grade</td></tr>
+              <tr><td>18K</td><td>750 ppt</td><td>75.0%</td><td>IS 1417 reference grade</td></tr>
+              <tr><td>20K</td><td>833 ppt</td><td>83.3%</td><td>IS 1417 reference grade</td></tr>
+              <tr><td>22K</td><td>916 ppt</td><td>91.6%</td><td>IS 1417 reference grade</td></tr>
+              <tr><td>23K</td><td>958 ppt</td><td>95.8%</td><td>IS 1417 reference grade</td></tr>
+              <tr><td>24KS</td><td>995 ppt</td><td>99.5%</td><td>Standard gold reference</td></tr>
+              <tr><td>24KF</td><td>999 ppt and above</td><td>99.9%+</td><td>Fine gold reference</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="quality-cards">
+          <article class="quality-card"><span>01 · BIS HALLMARK</span><h3>Check the hallmark</h3><p>For applicable hallmarked gold jewellery, check the BIS Standard Mark, purity in carat and fineness, and the six-character HUID. Verify HUID using the official BIS Care App.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS hallmarking FAQ ↗</a></article>
+          <article class="quality-card"><span>02 · XRF SCREENING</span><h3>Understand the limits</h3><p>XRF is a non-destructive preliminary surface test. The surface reading may not represent the average purity of the complete jewellery article. An XRF reading alone is not a purity certificate.</p><a href="https://www.bis.gov.in/wp-content/uploads/2022/01/Guidelines-on-testing-of-unhallmarked-gold-jewellery-and-artefacts-of-the-consumer-by-the-Assaying-and-Hallmarking-Centres.pdf" target="_blank" rel="noopener noreferrer">BIS consumer testing guidance ↗</a></article>
+          <article class="quality-card"><span>03 · FIRE ASSAY</span><h3>Laboratory testing</h3><p>Fire assay / cupellation is a destructive sampling method used for gold-content determination. Ask a recognised Assaying and Hallmarking Centre about the sample, consent and test report.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS standards overview ↗</a></article>
+          <article class="quality-card"><span>04 · CUSTOMER CHECKLIST</span><h3>Weigh and read the bill</h3><p>Ask for gross weight, deductions for stones or other non-gold parts, net gold weight, purity, rate basis, making, wastage, taxes and the final invoice breakdown. Use a calibrated balance.</p><a href="https://www.bis.gov.in/other/Hallmark_revised_27122016.pdf" target="_blank" rel="noopener noreferrer">BIS jeweller and hallmarking information ↗</a></article>
+        </div>
+        <p class="quality-disclaimer">85 Touch and 87 Touch are supported as custom calculator inputs only. They are not presented as BIS hallmark grades. The table is a reference summary of fineness values; current hallmark eligibility and legal requirements must be checked against BIS rules and applicable Quality Control Orders. Do not attempt chemical or destructive purity tests at home.</p>
       </div>
     </section>
 
@@ -187,9 +260,13 @@
 
   <footer class="site-footer">
     <div class="shell footer-main"><a class="brand brand-footer" href="#home"><img src="/assets/brand-mark.svg" alt="" width="42" height="42"><span><strong id="footer-brand">SRI HASH</strong><small>JEWELLERS</small></span></a><p>Jewellery, chosen with care.<br><span id="footer-address">Bhimavaram, Andhra Pradesh</span></p><div class="footer-links"><a href="#collection">Collection</a><a href="#gallery">Gallery</a><a href="#booking">Appointments</a><a href="#feedback">Feedback</a><a href="/admin/">Owner access</a></div><div class="footer-social" id="social-links" aria-label="Social media links"></div></div>
-    <div class="shell footer-bottom"><span>© <span id="copyright-year"></span> SRI HASH Jewellers. All rights reserved.</span><span>Prices, purity, weight and availability are confirmed individually.</span></div>
+    <div class="shell footer-bottom"><span>© <span id="copyright-year"></span> SRI HASH Jewellers. All rights reserved.</span><span>Prices, purity, weight and availability are confirmed individually.</span><button type="button" id="privacy-settings" class="privacy-settings">Privacy settings</button></div>
   </footer>
 
+  <div class="analytics-consent" id="analytics-consent" hidden role="region" aria-label="Optional website analytics">
+    <div><strong>Help us understand website visits?</strong><span>Optional anonymous session counts help improve the website. No advertising profile is created.</span></div>
+    <div class="analytics-consent-actions"><button type="button" id="analytics-decline" class="secondary-btn">Not now</button><button type="button" id="analytics-accept" class="primary-btn">Allow anonymous counts</button></div>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
