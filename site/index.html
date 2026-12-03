@@ -12,6 +12,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://www.google.com">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/gold-math.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -32,7 +33,7 @@
       <button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false"><span></span><span></span></button>
       <nav class="main-nav" id="mainNav" aria-label="Main navigation">
         <a href="#collection">Collection</a>
-        <a href="#services">Services</a>
+        <a href="#gold-estimator">Gold calculator</a><a href="#services">Services</a>
         <a href="#booking">Appointments</a>
         <a href="#story">Our approach</a>
         <a href="#contact" class="nav-contact">Contact <span>↗</span></a>
@@ -84,6 +85,67 @@
         <div class="filter-row" id="catalogFilters" aria-label="Filter catalogue"></div>
         <div class="product-grid" id="productGrid"><div class="loading-card">Loading the collection…</div></div>
         <p class="catalog-note">Images and product details are managed by the business. A displayed design is not a guarantee of current stock or a fixed price.</p>
+      </div>
+    </section>
+
+    <section class="gold-section section-pad" id="gold-estimator">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow eyebrow-dark">Transparent price estimate</p><h2>Understand the<br><em>gold value.</em></h2></div>
+          <p>Use a reference 24K (999) rate and your selected purity to estimate the metal value. This is an educational estimate, not a shop quotation, assay certificate or confirmed selling price.</p>
+        </div>
+        <div class="public-gold-layout">
+          <form class="public-gold-form" id="publicGoldForm">
+            <div class="rate-note" id="publicRateNote">The business has not published a reference rate yet. Enter a rate to calculate an estimate.</div>
+            <div class="gold-field-grid">
+              <label>Gold weight (grams)<input id="publicGoldWeight" type="number" min="0.01" max="100000" step="0.001" value="1" required></label>
+              <label>Purity / Touch<select id="publicGoldTouch"><option value="85">85 Touch</option><option value="87">87 Touch</option><option value="91.6" selected>91.6 Touch (22K reference)</option><option value="95.8">95.8 Touch (23K reference)</option><option value="99.5">99.5 Touch (24KS reference)</option><option value="99.9">99.9 Touch (24KF reference)</option><option value="75">75 Touch (18K reference)</option><option value="58.5">58.5 Touch (14K reference)</option></select></label>
+              <label>24K (999) reference rate · ₹/g<input id="publicGoldRate" type="number" min="1" max="100000000" step="0.01" placeholder="Enter current reference rate" required></label>
+              <label>Making charge · ₹/g<input id="publicMakingPerGram" type="number" min="0" max="1000000" step="0.01" value="0"></label>
+              <label>Wastage assumption · %<input id="publicWastage" type="number" min="0" max="100" step="0.01" value="0"></label>
+            </div>
+            <button class="button button-dark" type="submit">Calculate estimate <span>→</span></button>
+            <p class="small-note" id="publicGoldDisclaimer">This estimate excludes stone value, other charges, hallmarking fees, discounts and taxes unless specifically stated. Confirm all components with the seller.</p>
+          </form>
+          <div class="public-gold-result" id="publicGoldResult" aria-live="polite">
+            <span class="result-kicker">ESTIMATED VALUE</span>
+            <strong id="publicEstimateTotal">₹ —</strong>
+            <div class="result-lines">
+              <div><span>Fine-gold content (approx.)</span><b id="publicFineContent">—</b></div>
+              <div><span>Base gold value</span><b id="publicBaseValue">—</b></div>
+              <div><span>Wastage value</span><b id="publicWastageValue">—</b></div>
+              <div><span>Making charges</span><b id="publicMakingValue">—</b></div>
+              <div id="publicGstRow" hidden><span>GST estimate</span><b id="publicGstValue">—</b></div>
+              <div class="result-total"><span>Estimated total</span><b id="publicTotalValue">—</b></div>
+            </div>
+            <small id="publicRateUpdated">A rate entered by the customer is not verified by SRI HASH.</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="quality-section section-pad" id="gold-quality">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow eyebrow-dark">Know what you are buying</p><h2>Purity. Testing.<br><em>Trust.</em></h2></div>
+          <p>Gold calculators estimate value. Purity is established through proper testing and hallmarking, not by a website, photograph or touchstone demonstration alone.</p>
+        </div>
+        <div class="purity-table-wrap"><table class="purity-table"><thead><tr><th>Carat grade</th><th>Fineness</th><th>Gold content</th><th>Reference</th></tr></thead><tbody>
+          <tr><td>14K</td><td>585</td><td>58.5%</td><td>IS 1417 grade</td></tr>
+          <tr><td>18K</td><td>750</td><td>75.0%</td><td>IS 1417 grade</td></tr>
+          <tr><td>20K</td><td>833</td><td>83.3%</td><td>IS 1417 grade</td></tr>
+          <tr><td>22K</td><td>916</td><td>91.6%</td><td>IS 1417 grade</td></tr>
+          <tr><td>23K</td><td>958</td><td>95.8%</td><td>IS 1417 grade</td></tr>
+          <tr><td>24KS</td><td>995</td><td>99.5%</td><td>Standard gold</td></tr>
+          <tr><td>24KF</td><td>999+</td><td>99.9%+</td><td>Fine gold</td></tr>
+          </tbody></table></div>
+        <div class="quality-grid">
+          <article class="quality-card"><span>01 · HALLMARK</span><h3>Check the marks</h3><p>Look for the BIS Standard Mark, purity in carat and fineness, and the six-character HUID on applicable hallmarked jewellery. Verify HUID with the official BIS Care App.</p><a href="https://www.bis.gov.in/bis-apps/" target="_blank" rel="noopener">BIS Care App information ↗</a></article>
+          <article class="quality-card"><span>02 · XRF</span><h3>Surface screening</h3><p>XRF is non-destructive and useful for preliminary screening. Surface composition may not represent the average purity throughout an article.</p><a href="https://www.bis.gov.in/wp-content/uploads/2022/01/Guidelines-on-testing-of-unhallmarked-gold-jewellery-and-artefacts-of-the-consumer-by-the-Assaying-and-Hallmarking-Centres.pdf" target="_blank" rel="noopener">BIS consumer testing guidance ↗</a></article>
+          <article class="quality-card"><span>03 · FIRE ASSAY</span><h3>Laboratory assay</h3><p>Fire assay uses a sample and is destructive. It is an established accurate method; testing and sampling should be handled by an appropriate recognised centre.</p><a href="https://www.bis.gov.in/hallmarking-overview/consumer-protection/" target="_blank" rel="noopener">BIS consumer protection ↗</a></article>
+          <article class="quality-card"><span>04 · INVOICE</span><h3>Ask for clear details</h3><p>For hallmarked jewellery, the invoice should identify each article, net precious-metal weight, purity in carat and fineness, and hallmarking charges.</p><a href="https://www.bis.gov.in/hallmarking-jewellers/" target="_blank" rel="noopener">BIS jeweller guidance ↗</a></article>
+        </div>
+        <p class="quality-disclaimer">85 Touch and 87 Touch are accepted here as user-entered purity values for calculations. They are not represented as BIS hallmark grades. The listed grades are a reference summary; consult the current BIS standard and applicable orders for compliance.</p>
       </div>
     </section>
 
