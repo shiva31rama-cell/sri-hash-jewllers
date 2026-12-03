@@ -185,7 +185,7 @@ function calculateGoldBill(input, settings) {
   const customerGstin=clean(input.customerGstin,15).toUpperCase();
   const deliveryAddress=clean(input.deliveryAddress,500);
   const hsnCode=clean(input.hsnCode,8);
-  const quantity=positiveNumber(input.quantity||1,"quantity",100000);
+  const quantity=positiveNumber(input.quantity===undefined?1:input.quantity,"quantity",100000);
   const unit=clean(input.unit||"PCS",12).toUpperCase();
   const placeOfSupply=clean(input.placeOfSupply,80);
   const placeOfSupplyCode=clean(input.placeOfSupplyCode,2);
@@ -193,10 +193,10 @@ function calculateGoldBill(input, settings) {
     const gstin=String(settings.gstin||"");
     const supplierStateCode=String(settings.businessStateCode||"");
     if(!settings.gstRegistered || !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new Error("GST billing is disabled until a valid business GSTIN and registration status are configured.");
-    if(!clean(settings.registeredBusinessName,180) || !clean(settings.registeredAddress||settings.shopAddress,500) || !clean(settings.businessState,80) || !/^\d{2}$/.test(supplierStateCode)) throw new Error("Complete the registered business legal name, registered address, state and state code before issuing a GST invoice.");
+    if(!clean(settings.registeredBusinessName,180) || !clean(settings.registeredAddress,500) || !clean(settings.businessState,80) || !/^\d{2}$/.test(supplierStateCode)) throw new Error("Complete the registered business legal name, registered address, state and state code before issuing a GST invoice.");
     if(!customerName) throw new Error("Enter the recipient's name for the GST invoice.");
     if(!/^\d{4,8}$/.test(hsnCode)) throw new Error("Enter the HSN code confirmed for this jewellery item.");
-    if(quantity<=0 || !unit) throw new Error("Enter a valid quantity and unit.");
+    if(quantity<=0 || !["PCS","SET","GMS"].includes(unit)) throw new Error("Enter a valid quantity and unit.");
     if(customerGstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(customerGstin)) throw new Error("Enter a valid recipient GSTIN or leave it blank.");
     if(customerGstin && !customerAddress) throw new Error("Enter the registered recipient address when a recipient GSTIN is provided.");
     if(!placeOfSupply || !/^\d{2}$/.test(placeOfSupplyCode)) throw new Error("Enter the place of supply state and state code.");
@@ -522,7 +522,7 @@ export async function onRequest(context) {
         }
         if (next.publicGoldEstimatorEnabled && !(Number(next.goldRate24k999)>0)) return fail("Enter a valid 24K 999 reference rate before publishing the customer estimator.");
         if (next.gstRegistered && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(next.gstin||""))) return fail("Enter a structurally valid GSTIN before enabling GST billing.");
-        if (next.gstRegistered && (!clean(next.registeredBusinessName,180) || !clean(next.registeredAddress||next.shopAddress,500) || !clean(next.businessState,80) || !/^\d{2}$/.test(String(next.businessStateCode||"")))) return fail("Enter the registered legal name, registered address, state and state code before enabling GST billing.");
+        if (next.gstRegistered && (!clean(next.registeredBusinessName,180) || !clean(next.registeredAddress,500) || !clean(next.businessState,80) || !/^\d{2}$/.test(String(next.businessStateCode||"")))) return fail("Enter the registered legal name, registered address, state and state code before enabling GST billing.");
         await env.DB.prepare("UPDATE site_settings SET data=?,updated_at=CURRENT_TIMESTAMP WHERE id=1").bind(JSON.stringify(next)).run();
         return json({ok:true,settings:next});
       }
