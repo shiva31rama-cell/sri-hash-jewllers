@@ -129,7 +129,10 @@
       '<label class="field"><span>Hallmarking charges · ₹</span><input name="hallmarkingCharges" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field"><span>Discount · ₹</span><input name="discountAmount" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field span-two"><span>Rate source / note</span><input name="rateSourceNote" maxlength="200" placeholder="Where and when the rate was verified"></label>'+
-      '<label class="field span-two"><span>Item photo · private</span><input id="gold-bill-photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif"><small class="field-help">Only attach an image you have permission to use. Stored as private owner media.</small></label>'+
+      '<label class="field"><span>Bill layout · choose 1 of 10</span><select name="billTemplate" id="gold-bill-template">'+
+      '<option value="classic">01 · Classic jewellery</option><option value="royal">02 · Royal gold</option><option value="minimal">03 · Minimal clean</option><option value="ledger">04 · Detailed ledger</option><option value="product">05 · Product showcase</option><option value="hallmark">06 · Hallmark certificate style</option><option value="compact">07 · Compact receipt</option><option value="heritage">08 · Heritage frame</option><option value="modern">09 · Modern business</option><option value="premium">10 · Premium signature</option></select></label>'+
+      '<label class="field"><span>Item photos · up to 6</span><input id="gold-bill-photos" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="field-help">Upload up to six private photos for this bill. Each photo max 8 MB.</small></label>'+
+      '<div id="gold-photo-preview" class="gold-photo-preview span-two" aria-live="polite"></div>'+
       '<label class="field span-two"><span>Private owner note</span><textarea name="notes" maxlength="1200" rows="2"></textarea></label>'+
       '<div class="gold-tax-panel span-two"><label class="checkline"><input type="checkbox" name="gstEnabled" id="gold-gst-enabled"> Create GST tax invoice (registered businesses only)</label>'+
       '<div id="gold-tax-fields" hidden class="form-grid">'+
@@ -169,11 +172,13 @@
     const values=fieldValues(form);
     button.disabled=true;status.textContent="Saving bill snapshot…";
     try {
-      const photo=$("#gold-bill-photo").files[0];
-      if(photo){
-        const upload=new FormData();upload.append("files",photo);
+      const photos=[...($("#gold-bill-photos")?.files||[])];
+      if(photos.length>6) throw new Error("A bill can contain up to six photos.");
+      if(photos.length){
+        const upload=new FormData();photos.forEach(photo=>upload.append("files",photo));
         const result=await api("admin/gold-bill-photo",{method:"POST",body:upload});
-        values.imageMediaId=result.mediaId;
+        values.imageMediaIds=(result.media||[]).map(item=>item.mediaId);
+        values.imageMediaId=values.imageMediaIds[0]||"";
       }
       const result=await api("admin/gold-bills",{method:"POST",body:JSON.stringify(values)});
       status.textContent="Saved "+result.bill.billNumber+".";
@@ -187,8 +192,8 @@
     const tax=b.gstEnabled?(b.gstMode==="inter"?row("IGST · 3%",rupees(b.gstIgst)):row("CGST · 1.5%",rupees(b.gstCgst))+row("SGST · 1.5%",rupees(b.gstSgst))):"";
     host.hidden=false;
     host.innerHTML='<div class="invoice-toolbar"><strong>'+esc(b.billNumber)+'</strong><div><button class="secondary-btn" id="gold-close">Close</button> <button class="primary-btn" id="gold-print">Print / Save PDF</button></div></div>'+
-      '<article class="invoice-paper"><header class="invoice-heading"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
-      (b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item">':"")+
+      '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'"><header class="invoice-heading"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
+      ((b.imageUrls&&b.imageUrls.length)?'<div class="invoice-photo-grid">'+b.imageUrls.slice(0,6).map((url,index)=>'<figure><img src="'+esc(url)+'" alt="Jewellery item view '+(index+1)+'"><figcaption>View '+(index+1)+'</figcaption></figure>').join("")+'</div>':(b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item">':""))+
       '<div class="invoice-two-col"><div><small>CUSTOMER</small><strong>'+esc(b.customerName||"Walk-in customer")+'</strong><span>'+esc(b.customerPhone||"")+'</span><span>'+esc(b.customerAddress||"")+'</span>'+(b.customerGstin?'<span>GSTIN: '+esc(b.customerGstin)+'</span>':"")+(b.deliveryAddress?'<span>Delivery: '+esc(b.deliveryAddress)+'</span>':"")+'</div><div><small>ITEM DETAILS</small><strong>'+esc(b.itemName)+'</strong><span>'+esc(b.itemDescription||"")+'</span>'+(b.hsnCode?'<span>HSN: '+esc(b.hsnCode)+'</span>':"")+'<span>Quantity: '+esc(String(b.quantity||1))+' '+esc(b.unit||"PCS")+'</span></div></div>'+
       '<div class="invoice-section-title">WEIGHT & PURITY</div>'+row("Gross weight",Number(b.grossWeight).toFixed(3)+" g")+row("Non-gold weight",Number(b.nonGoldWeight).toFixed(3)+" g")+row("Net gold weight",Number(b.netGoldWeight).toFixed(3)+" g")+row("Purity / fineness",b.purityLabel+" · "+Number(b.finenessPpt)+" ppt")+row("Fine-gold content",Number(b.fineGoldContent).toFixed(3)+" g")+row("Rate basis",b.rateBasis==="24k999"?"24K / 999 reference":"Selected-purity rate")+row("Rate per gram",rupees(b.ratePerGram))+
       '<div class="invoice-section-title">PRICE BREAKDOWN</div>'+row("Base gold value",rupees(b.baseGoldValue))+row("Wastage",rupees(b.wastageValue))+row("Making",rupees(b.makingValue))+row("Stone charges",rupees(b.stoneCharges))+row("Other charges",rupees(b.otherCharges))+row("Hallmarking",rupees(b.hallmarkingCharges))+row("Discount","− "+rupees(b.discountAmount))+row("Taxable value",rupees(b.taxableValue))+tax+(b.gstEnabled?row("Place of supply",b.placeOfSupply+" · "+b.placeOfSupplyCode)+row("Reverse charge applicable",b.reverseCharge?"Yes":"No"):"")+
@@ -217,6 +222,11 @@
   function bind() {
     const form=$("#gold-bill-form");
     form.addEventListener("input",preview);form.addEventListener("change",preview);
+    $("#gold-bill-photos")?.addEventListener("change",event=>{
+      const files=[...event.target.files].slice(0,6),host=$("#gold-photo-preview");
+      if(event.target.files.length>6){notify("Select no more than six photos.");event.target.value="";host.innerHTML="";return;}
+      host.innerHTML=files.map(file=>'<div class="gold-photo-thumb"><img src="'+URL.createObjectURL(file)+'" alt="'+esc(file.name)+'"><span>'+esc(file.name)+'</span></div>').join("");
+    });
     form.elements.gstEnabled.addEventListener("change",()=>{setTaxState();preview();});
     $("#gold-purity-mode").addEventListener("change",()=>{
       const field=$("#gold-purity-value");
