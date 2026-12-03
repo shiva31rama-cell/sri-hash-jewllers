@@ -15,6 +15,7 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <div class="consent-banner" id="analyticsConsent" hidden><div><strong>Help us understand website usage?</strong><span>Allow an anonymous browser count to improve the site. No advertising profile is created.</span></div><div class="consent-actions"><button type="button" id="declineAnalytics">Not now</button><button type="button" id="acceptAnalytics">Allow anonymous counting</button></div></div>
   <div class="announcement" id="announcement" hidden></div>
   <header class="site-header">
     <div class="topline">
@@ -154,6 +155,7 @@
         <div class="contact-title"><p class="eyebrow">Come say hello</p><h2>We'd love to<br><em>hear from you.</em></h2><p>Reach out with a question, a design reference or a service enquiry.</p></div>
         <div class="contact-details">
           <div class="contact-line"><span>CALL / WHATSAPP</span><a id="contactPhone" href="tel:+918309535451">+91 83095 35451</a></div>
+          <div class="contact-line" id="alternatePhoneWrap" hidden><span>ALTERNATE PHONE</span><a id="alternatePhoneLink" href="tel:+918500004309">+91 85000 04309</a></div>
           <div class="contact-line"><span>EMAIL</span><a id="contactEmail" href="mailto:srihash9801@gmail.com">srihash9801@gmail.com</a></div>
           <div class="contact-line"><span>LOCATION / SERVICE AREA</span><p id="contactArea">Bhimavaram, Andhra Pradesh</p></div>
           <div class="contact-line"><span>BUSINESS HOURS</span><p id="contactHours">Daily, 8:00 AM – 9:00 PM</p></div>
@@ -162,11 +164,12 @@
         </div>
       </div>
       <div class="shell map-wrap" id="mapWrap"></div>
+      <div class="shell location-grid" id="locationGrid" hidden></div>
       <div class="shell legal-details" id="legalDetails" hidden></div>
     </section>
   </main>
 
-  <footer class="site-footer"><div class="shell footer-main"><a class="wordmark wordmark-footer" href="#home"><span class="mark">SH</span><span class="wordmark-copy"><strong>SRI HASH</strong><small>J E W E L L E R S</small></span></a><p id="footerTagline">Jewellery that feels like yours.</p><a href="#home" class="back-top">BACK TO TOP ↑</a></div><div class="shell footer-bottom"><span>© <span id="year"></span> SRI HASH Jewellers</span><a href="/admin/">Owner administration ↗</a><span>Designed for a personal service experience</span></div></footer>
+  <footer class="site-footer"><div class="shell footer-main"><a class="wordmark wordmark-footer" href="#home"><span class="mark">SH</span><span class="wordmark-copy"><strong>SRI HASH</strong><small>J E W E L L E R S</small></span></a><p id="footerTagline">Jewellery that feels like yours.</p><a href="#home" class="back-top">BACK TO TOP ↑</a></div><div class="shell footer-bottom"><span>© <span id="year"></span> SRI HASH Jewellers</span><a href="/admin/">Owner administration ↗</a><a href="/privacy/">Privacy notice ↗</a><button class="privacy-settings-link" id="changeAnalyticsConsent" type="button">Privacy settings</button><span>Designed for a personal service experience</span></div></footer>
   <a class="floating-contact" id="floatingWhatsApp" href="https://wa.me/918309535451" target="_blank" rel="noopener" aria-label="Contact SRI HASH on WhatsApp">WA</a>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
