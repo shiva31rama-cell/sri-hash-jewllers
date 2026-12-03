@@ -14,13 +14,13 @@ A customer-facing jewellery business website with a private owner workspace. The
 - No payment gateway or payment collection. Requests remain **Pending** until an owner contacts the customer and confirms the appointment.
 - Private customer feedback inbox with ratings, comments and optional photo uploads.
 - Google review link button and website click tracking.
-- Basic first-party analytics: page views, approximate anonymous browser visitors, Google review-link clicks and catalogue enquiry clicks.
+- Basic first-party analytics: page views, opt-in browser sessions (not verified people), Google review-link clicks and catalogue enquiry clicks.
 - First-party rate limits on public booking and feedback submissions.
 
 ### Owner portal
 Open `/admin/` after deployment.
 - First-time owner account setup and password-based sign-in.
-- Overview of page views, approximate unique browser visitors, pending appointments and feedback.
+- Overview of page views, opt-in browser sessions (not verified people), pending appointments and feedback.
 - Appointment review, rescheduling and status updates. Confirmed time slots are protected by a database uniqueness rule.
 - Add, edit, publish, hide and delete catalogue entries, gallery items, services and locations.
 - Upload and manage images and short videos, then choose which approved files appear in the public gallery.
@@ -158,7 +158,7 @@ The API only returns reviews for a verified location. The current sync action im
 - Product and gallery files are public once published. Upload only images and videos the business has permission to use.
 - Customer feedback photos are stored as private media and can be viewed only by an authenticated owner.
 - The public feedback form permits up to three photos, each up to 8 MB. The media library permits images up to 8 MB and videos up to 15 MB, up to eight files per upload.
-- Analytics use an anonymous browser-session identifier. They do not identify a named visitor. Counts are approximate and can be reset when a browser session changes.
+- Analytics are optional and are recorded only after visitor consent. Totals use a pseudonymous browser-session identifier, not a verified person or identity. Counts are approximate and can reset when a browser session changes.
 - Booking and feedback records contain customer-provided contact details. Access is restricted to the owner portal. Establish a retention and deletion policy that suits the business before collecting customer information at scale.
 - Never collect payment credentials, UPI PINs or government identity documents through website forms.
 
