@@ -85,3 +85,34 @@
 .google-review-reply{background:#f5f1eb;border-left:2px solid #c4a16e;padding:10px 12px;margin-top:12px}
 .google-review-reply strong{font-size:8px;color:#8b693e}
 .google-review-reply p{font-size:9px;color:#786e66;margin:5px 0 0}
+
+
+/* Bill layout selection, six-photo strip and accessible theme switch */
+.gold-photo-preview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.gold-photo-thumb{min-width:0;border:1px solid var(--line);background:#faf8f4;padding:5px}
+.gold-photo-thumb img{display:block;width:100%;height:70px;object-fit:cover}
+.gold-photo-thumb span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8px;color:var(--muted);padding-top:4px}
+.invoice-photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:16px 0}
+.invoice-photo-grid figure{margin:0;border:1px solid #e7dfd3;padding:5px;break-inside:avoid}
+.invoice-photo-grid img{width:100%;height:145px;object-fit:contain;background:#fbf9f5;display:block}
+.invoice-photo-grid figcaption{font-size:8px;color:#887b6c;text-align:center;padding-top:4px}
+.invoice-paper[data-template="royal"]{border:5px double #b99550;background:linear-gradient(135deg,#fffdf8,#fff)}
+.invoice-paper[data-template="minimal"]{box-shadow:none;border:0;padding:28px}
+.invoice-paper[data-template="ledger"] .invoice-row{border-bottom:1px dotted #b9aa96}
+.invoice-paper[data-template="product"] .invoice-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.invoice-paper[data-template="hallmark"]{border:2px solid #a68a58;outline:1px solid #a68a58;outline-offset:-8px}
+.invoice-paper[data-template="compact"]{font-size:8px;padding:22px;max-width:680px}
+.invoice-paper[data-template="compact"] .invoice-photo-grid img{height:90px}
+.invoice-paper[data-template="heritage"]{border:8px double #c6a76d;background:#fffaf0}
+.invoice-paper[data-template="modern"] .invoice-heading{border-bottom:3px solid #302820}
+.invoice-paper[data-template="premium"]{background:linear-gradient(160deg,#fff,#fbf4e7);border-top:7px solid #b18b4c}
+.theme-toggle{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);background:var(--white);color:var(--ink);font-size:10px;cursor:pointer}
+:root[data-theme="dark"]{--ink:#eee8dc;--muted:#b5aa99;--line:#494238;--paper:#171512;--white:#24211c;--gold:#d0b174;--shadow:0 22px 65px rgba(0,0,0,.28)}
+:root[data-theme="dark"] body,:root[data-theme="dark"] .admin-main{background:var(--paper);color:var(--ink)}
+:root[data-theme="dark"] .topbar,:root[data-theme="dark"] .panel,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .review-card,:root[data-theme="dark"] .media-card{background:#24211c;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .topbar-title strong,:root[data-theme="dark"] .table-primary,:root[data-theme="dark"] .panel-head h2,:root[data-theme="dark"] .item-title{color:#f3eadb}
+:root[data-theme="dark"] td,:root[data-theme="dark"] .field span,:root[data-theme="dark"] .subtle{color:#c5b9a7}
+:root[data-theme="dark"] .field input,:root[data-theme="dark"] .field textarea,:root[data-theme="dark"] .field select,:root[data-theme="dark"] .input-small,:root[data-theme="dark"] .select-small{background:#191713;color:#f3eadb;border-color:#51483c}
+:root[data-theme="dark"] .gold-tax-panel,:root[data-theme="dark"] .gold-live-box,:root[data-theme="dark"] .gold-bill-preview{background:#302a21;border-color:#5a4c37}
+:root[data-theme="dark"] .theme-toggle{background:#24211c;color:#eee8dc;border-color:#494238}
+@media(max-width:740px){.gold-photo-preview{grid-template-columns:repeat(3,minmax(0,1fr))}.invoice-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-toggle span{display:none}}
