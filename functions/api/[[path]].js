@@ -260,7 +260,8 @@ export async function onRequest(context) {
           heroDescription:settings.heroDescription || "",
           publicGoldEstimatorEnabled:Boolean(settings.publicGoldEstimatorEnabled),
           goldRate24k999:settings.publicGoldEstimatorEnabled && Number(settings.goldRate24k999)>0 ? Number(settings.goldRate24k999) : null,
-          goldRateUpdatedAt:settings.publicGoldEstimatorEnabled ? settings.goldRateUpdatedAt || "" : ""
+          goldRateUpdatedAt:settings.publicGoldEstimatorEnabled ? settings.goldRateUpdatedAt || "" ,
+          gstRegistered:Boolean(settings.gstRegistered) : ""
         },
         products:products.results.map(publicProduct),
         services:services.results.map(publicService),
