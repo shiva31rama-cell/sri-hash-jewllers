@@ -66,6 +66,17 @@ function applyProfile(profile) {
   const primary = phoneForLink(profile.primaryPhone);
   $("#visit-phone").textContent = formatPhone(profile.primaryPhone);
   $("#call-link").href = primary ? `tel:+${primary.length === 10 ? "91" : ""}${primary}` : "#";
+  const secondary = phoneForLink(profile.secondaryPhone);
+  const secondaryLink = $("#secondary-call-link");
+  secondaryLink.hidden = !secondary;
+  if (secondary) {
+    secondaryLink.href = `tel:+${secondary.length === 10 ? "91" : ""}${secondary}`;
+    secondaryLink.textContent = `Alternate: ${formatPhone(profile.secondaryPhone)}`;
+  }
+  const socialLinks = [
+    ["instagramUrl", "Instagram"], ["facebookUrl", "Facebook"], ["youtubeUrl", "YouTube"]
+  ].filter(([key]) => profile[key]);
+  $("#social-links").innerHTML = socialLinks.map(([key, label]) => `<a href="${escapeHtml(profile[key])}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join("");
   $("#email-link").href = profile.email ? `mailto:${profile.email}` : "#";
   $("#visit-email").textContent = profile.email || "Email details to be updated";
   $("#whatsapp-link").href = profile.whatsappNumber ? `https://wa.me/${phoneForLink(profile.whatsappNumber)}` : "#";
@@ -152,14 +163,17 @@ function renderGallery() {
 function renderLocations() {
   const host = $("#location-grid");
   if (!host) return;
-  host.innerHTML = state.locations.length ? state.locations.map((location, index) => `
+  host.innerHTML = state.locations.length ? state.locations.map((location, index) => {
+    const mapUrl = location.mapUrl || (index === 0 ? state.profile?.mapUrl : "");
+    return `
     <article class="location-card">
       <span class="visit-label">LOCATION 0${index + 1}</span>
       <h3>${escapeHtml(location.title)}</h3>
       <p>${escapeHtml(location.address || "Contact us for address details")}<br>${escapeHtml(location.hours || "")}${location.phone ? `<br>${escapeHtml(location.phone)}` : ""}</p>
-      ${location.mapUrl ? `<a class="text-link" href="${escapeHtml(location.mapUrl)}" target="_blank" rel="noopener noreferrer">Open directions <span aria-hidden="true">↗</span></a>` : ""}
+      ${mapUrl ? `<a class="text-link" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">Open directions <span aria-hidden="true">↗</span></a>` : ""}
     </article>
-  `).join("") : '<div class="empty-state">Location details will be updated by the business team.</div>';
+  `;
+  }).join("") : '<div class="empty-state">Location details will be updated by the business team.</div>';
   const main = state.locations[0];
   if (main?.phone && !state.profile?.primaryPhone) $("#visit-phone").textContent = main.phone;
 }

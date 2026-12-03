@@ -30,3 +30,7 @@
 .privacy-strip details{font-size:10px}
 .privacy-strip summary{cursor:pointer;font-weight:700;color:#705a34;letter-spacing:.04em}
 .privacy-strip p{max-width:850px;font-size:10px;line-height:1.8;color:var(--muted);margin:10px 0 2px}
+
+.footer-social{display:flex;gap:13px;flex-wrap:wrap;font-size:9px;color:#c4a66c;letter-spacing:.04em}
+.footer-social a:hover{color:#f0dfbd}
+@media(max-width:740px){.footer-social{margin-left:2px;gap:16px}}
