@@ -182,7 +182,7 @@ function calculateGoldBill(input, settings) {
   let gstRate=0,gstMode="none",gstAmount=0;
   if(gstEnabled) {
     const gstin=String(settings.gstin||"");
-    if(!settings.gstRegistered || !/^\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new Error("GST billing is disabled until a valid business GSTIN and registration status are configured.");
+    if(!settings.gstRegistered || !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new Error("GST billing is disabled until a valid business GSTIN and registration status are configured.");
     gstRate=3;
     gstMode=clean(input.gstMode||"intra",20);
     if(!["intra","inter"].includes(gstMode)) throw new Error("Choose intra-state or inter-state tax treatment.");
@@ -263,8 +263,8 @@ export async function onRequest(context) {
           heroDescription:settings.heroDescription || "",
           publicGoldEstimatorEnabled:Boolean(settings.publicGoldEstimatorEnabled),
           goldRate24k999:settings.publicGoldEstimatorEnabled && Number(settings.goldRate24k999)>0 ? Number(settings.goldRate24k999) : null,
-          goldRateUpdatedAt:settings.publicGoldEstimatorEnabled ? settings.goldRateUpdatedAt || "" ,
-          gstRegistered:Boolean(settings.gstRegistered) : ""
+          goldRateUpdatedAt:settings.publicGoldEstimatorEnabled ? settings.goldRateUpdatedAt || "" : "",
+          gstRegistered:Boolean(settings.gstRegistered)
         },
         products:products.results.map(publicProduct),
         services:services.results.map(publicService),
@@ -491,7 +491,7 @@ export async function onRequest(context) {
           }
         }
         if (next.publicGoldEstimatorEnabled && !(Number(next.goldRate24k999)>0)) return fail("Enter a valid 24K 999 reference rate before publishing the customer estimator.");
-        if (next.gstRegistered && !/^\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(next.gstin||""))) return fail("Enter a structurally valid GSTIN before enabling GST billing.");
+        if (next.gstRegistered && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(next.gstin||""))) return fail("Enter a structurally valid GSTIN before enabling GST billing.");
         await env.DB.prepare("UPDATE site_settings SET data=?,updated_at=CURRENT_TIMESTAMP WHERE id=1").bind(JSON.stringify(next)).run();
         return json({ok:true,settings:next});
       }
