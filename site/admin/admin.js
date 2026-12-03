@@ -127,13 +127,13 @@ function renderDashboard() {
     ${pageHeader("BUSINESS AT A GLANCE","Good to see you.","A live overview of website activity, appointments and customer feedback.")}
     <div class="stat-grid">
       <article class="stat-card"><div class="stat-label">Website views · 30 days</div><div class="stat-value">${Number(stats.pageViews30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Page views recorded by this website</div></article>
-      <article class="stat-card"><div class="stat-label">Unique visitors · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Approximate anonymous browser IDs</div></article>
+      <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Distinct session IDs · not people</div></article>
       <article class="stat-card"><div class="stat-label">Pending appointments</div><div class="stat-value">${stats.pendingBookings||0}</div><div class="stat-foot">Requests waiting for your response</div></article>
       <article class="stat-card"><div class="stat-label">New customer feedback</div><div class="stat-value">${stats.newFeedback||0}</div><div class="stat-foot">Private website feedback to review</div></article>
     </div>
     <div class="dashboard-grid">
       <section class="panel"><div class="panel-head"><h2>Recent appointment requests</h2><button class="action-btn" data-open-bookings="1">All appointments ↗</button></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Service</th><th>Preferred slot</th><th>Status</th><th></th></tr></thead><tbody>${bookingRows}</tbody></table></div></section>
-      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows || '<p class="subtle">Activity will appear as visitors use the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are first-party and approximate. A unique visitor represents a browser session identifier, not a verified person.</p></div></section>
+      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows || '<p class="subtle">Activity will appear as customers use the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are first-party and approximate. Session totals count opt-in browser session identifiers, not verified people.</p></div></section>
     </div>
     <div class="notice" style="margin-top:17px">Appointment requests are not automatically confirmed. Review each request and mark it confirmed only after you have contacted the customer and agreed on the date and time.</div>`;
 }
@@ -433,7 +433,8 @@ function googlePhotoUrl(value) {
 async function refreshReviews(sync=false) {
   const result=await api("admin/reviews"+(sync?"?sync=true":""));
   $("#review-click-count").textContent=Number(result.reviewLinkClicks||0).toLocaleString("en-IN");
-  $("#synced-review-count").textContent=result.totalReviewCount!==null&&result.totalReviewCount!==undefined?Number(result.totalReviewCount).toLocaleString("en-IN"):(result.reviews?.length||0).toLocaleString("en-IN");
+  const cachedReviewCount=Number(result.reviews?.length||0);
+  $("#synced-review-count").textContent=result.connected&&result.totalReviewCount!==null&&result.totalReviewCount!==undefined?Number(result.totalReviewCount).toLocaleString("en-IN"):cachedReviewCount?cachedReviewCount.toLocaleString("en-IN")+" cached":"—";
   $("#google-average-rating").textContent=result.averageRating!==null&&result.averageRating!==undefined?Number(result.averageRating).toFixed(1)+" / 5":"—";
   $("#google-sync-status").textContent=result.connected?"Connected · verified Google Business Profile":result.configured?"Credentials present · connection not yet verified":"Not connected";
   $("#google-sync-note").textContent=result.connectionNote||"No connection details are available.";
@@ -463,7 +464,7 @@ async function refreshReviews(sync=false) {
 function renderAnalytics() {
   return `
     ${pageHeader("SITE PERFORMANCE","Website reports","A practical summary of browsing activity, popular catalogue items and customer actions.")}
-    <div class="notice">Reports are collected by this website. Visitor totals are anonymous estimates based on browser session identifiers. They are not Google Analytics, and they do not identify individual people.</div>
+    <div class="notice">Reports are collected by this website after visitor consent. Totals count opt-in browser sessions, not verified unique people. They are first-party measurements, not Google Analytics.</div>
     <section class="panel"><div class="panel-head"><h2>Daily website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list" id="daily-bars"><div class="blank-state">Loading report…</div></div></div></section>
     <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product enquiry clicks</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Enquiry clicks</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
     <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Customer actions</h2></div><div class="panel-body"><div class="bar-list" id="event-bars"></div></div></section>`;
