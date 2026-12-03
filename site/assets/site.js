@@ -297,6 +297,13 @@ function submitPublicGoldEstimate(event) {
   }
 }
 function setupNavigation() {
+  const savedTheme=localStorage.getItem("sri-hash-public-theme")||"light";
+  document.documentElement.dataset.theme=savedTheme;
+  $("#public-theme-toggle")?.addEventListener("click",()=>{
+    const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+    document.documentElement.dataset.theme=next;
+    localStorage.setItem("sri-hash-public-theme",next);
+  });
   const toggle = $("#menu-toggle"), nav = $("#main-nav");
   toggle.addEventListener("click", () => {
     const open = nav.classList.toggle("open");
