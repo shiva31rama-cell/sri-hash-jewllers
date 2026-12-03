@@ -25,9 +25,9 @@ Open `/admin/` after deployment.
 - Add, edit, publish, hide and delete catalogue entries, gallery items, services and locations.
 - Upload and manage images and short videos, then choose which approved files appear in the public gallery.
 - Edit business details, contacts, map URL, opening hours, Google review link and social URLs.
-- Optional future registration fields: registered legal name, trade name, GSTIN and registered business address. These fields are private by default and can be published only when the owner deliberately enables the display option.
+- Optional registered business fields: legal name, trade name, GSTIN, registered address and state. GST tax-invoice creation stays locked until the owner confirms the registration and required invoice particulars. These fields are private by default and can be published only when the owner deliberately enables the display option.
 - Customer feedback moderation and deletion.
-- Google review link click totals separated from actual Google reviews.
+- Google review link clicks and, after OAuth/API setup, actual imported Google reviews and review media.
 
 ## Technology
 - Cloudflare Pages for the static website.
@@ -135,14 +135,23 @@ This is an appointment-request system, not a paid booking marketplace:
 
 ## Google reviews
 
-The website can direct customers to the official Google review request URL supplied by the owner and count clicks made through the website. This click count is **not** a count of completed reviews.
+The public website can direct customers to the official Google review request URL supplied by the owner and count clicks made through this website. A click is **not** proof that a review was submitted.
 
-Automatic import of the actual Google review text, ratings, reviewer details and media requires:
-- A verified Google Business Profile that the owner manages.
-- Google Business Profile API project access approval.
-- An OAuth 2.0 client and owner-authorised Google account access.
+The owner portal includes an optional **Sync Google reviews** action. When configured, it imports the public reviewer display name (or anonymous status), rating, comment, public profile photo URL, public review media metadata and business reply into the private admin view. Google does not provide reviewer phone numbers or private contact details. Anonymous reviewers remain anonymous.
 
-Until those steps are completed, the owner portal clearly shows that Google review sync is not connected. Private website feedback is a separate, working feature. Never reward customers for Google reviews or filter customers so that only positive feedback is sent to Google.
+To connect it, the owner must:
+1. Manage a **verified** Google Business Profile location.
+2. Obtain Google Business Profile API project access approval and enable the relevant Business Profile API.
+3. Create an OAuth 2.0 client and obtain owner-authorised refresh-token access with the `https://www.googleapis.com/auth/business.manage` scope.
+4. Add these as encrypted Cloudflare Pages environment secrets (never commit them or paste them into a chat):
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `GOOGLE_REFRESH_TOKEN`
+   - `GOOGLE_ACCOUNT_ID`
+   - `GOOGLE_LOCATION_ID`
+5. Open Admin → Google reviews → **Sync Google reviews**.
+
+The API only returns reviews for a verified location. The current sync action imports up to 200 reviews per run and can be run again for additional pages. If approval or credentials are missing, the portal shows an explicit disconnected state; it does not invent ratings or reviewer data. Private website feedback is stored separately. Never reward customers for Google reviews or filter customers so that only positive feedback is sent to Google.
 
 ## Media and privacy notes
 
