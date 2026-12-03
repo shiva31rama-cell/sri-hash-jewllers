@@ -1,0 +1,558 @@
+import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, randomReference, isSameOrigin, safeEqual } from "../_lib/http.js";
+import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
+
+const PROFILE_DEFAULTS = {
+  businessName: "SRI HASH Jewellers",
+  tagline: "Thoughtful jewellery, personal service.",
+  description: "Explore jewellery ideas, discuss a custom design and connect directly with our team. Every final specification and price is confirmed with you before an order is accepted.",
+  primaryPhone: "8309535451",
+  secondaryPhone: "8500004309",
+  whatsappNumber: "918309535451",
+  email: "srihash9801@gmail.com",
+  address: "Bhimavaram, Andhra Pradesh, India",
+  hours: "Daily · 8:00 AM – 9:00 PM",
+  mapUrl: "",
+  googleReviewUrl: "",
+  instagramUrl: "",
+  facebookUrl: "",
+  youtubeUrl: "",
+  registeredBusinessName: "",
+  tradeName: "",
+  gstin: "",
+  gstinPublic: false,
+  businessAddress: "",
+  hallmarkDisclosure: "",
+  privacyNotice: "We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback. Please do not submit payment details or government identity documents through this website."
+};
+const PROFILE_FIELDS = Object.keys(PROFILE_DEFAULTS);
+
+function isoToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+function parseProfile(raw) {
+  try {
+    return { ...PROFILE_DEFAULTS, ...JSON.parse(raw || "{}") };
+  } catch {
+    return { ...PROFILE_DEFAULTS };
+  }
+}
+async function getProfile(db) {
+  const row = await db.prepare("SELECT value_json FROM settings WHERE key='profile'").first();
+  return parseProfile(row?.value_json);
+}
+function publicProfile(profile) {
+  const result = { ...profile };
+  if (!result.gstinPublic) {
+    result.registeredBusinessName = "";
+    result.tradeName = "";
+    result.gstin = "";
+    result.businessAddress = "";
+  }
+  delete result.gstinPublic;
+  return result;
+}
+function cleanProduct(row) {
+  return {
+    id: row.id, name: row.name, category: row.category, description: row.description,
+    imageUrl: row.media_id ? `/api/media/${encodeURIComponent(row.media_id)}` : null,
+    sortOrder: row.sort_order, published: Boolean(row.published), createdAt: row.created_at, updatedAt: row.updated_at
+  };
+}
+function cleanService(row) {
+  return { id: row.id, title: row.title, description: row.description, icon: row.icon, sortOrder: row.sort_order, published: Boolean(row.published) };
+}
+function cleanLocation(row) {
+  return { id: row.id, title: row.title, address: row.address, mapUrl: row.map_url, phone: row.phone, hours: row.hours, sortOrder: row.sort_order, published: Boolean(row.published) };
+}
+async function rows(statement) {
+  const result = await statement.all();
+  return result.results || [];
+}
+async function getAdmin(request, env) {
+  const result = await requireAdmin(request, env);
+  if (result.response) return { response: result.response };
+  return { admin: result.admin };
+}
+function jsonBodyError(message) {
+  return fail(message, 400, "VALIDATION_ERROR");
+}
+function validateText(value, max, label, required = false) {
+  const v = text(value, max);
+  if (required && !v) throw new Error(`${label} is required.`);
+  return v;
+}
+function makePublicImageResponse(object, contentType) {
+  return new Response(object.body, {
+    headers: {
+      "content-type": contentType || object.httpMetadata?.contentType || "application/octet-stream",
+      "cache-control": "public, max-age=86400, stale-while-revalidate=604800",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function recordEvent(env, request, payload) {
+  const allowed = new Set(["page_view", "product_view", "google_review_click", "booking_cta", "contact_click"]);
+  if (!allowed.has(payload.eventType)) return;
+  const visitor = text(payload.visitorKey, 80);
+  if (visitor.length < 12) return;
+  const visitorKey = await sha256Hex(visitor);
+  const path = text(payload.path || "/", 160).replace(/[^a-zA-Z0-9/_?=&.-]/g, "");
+  const productId = text(payload.productId, 64);
+  await env.DB.prepare(
+    "INSERT INTO page_events(id, visitor_key, event_type, page_path, product_id, created_at) VALUES(?, ?, ?, ?, ?, ?)"
+  ).bind(newId("evt"), visitorKey, payload.eventType, path || "/", productId || null, nowIso()).run();
+}
+async function checkLoginRate(env, request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ipHash = await sha256Hex(`${env.LOGIN_RATE_SALT || env.SESSION_SECRET || "local"}:${ip}`);
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts WHERE ip_hash=? AND attempted_at>=? AND success=0").bind(ipHash, since).first();
+  return { ipHash, blocked: Number(count?.n || 0) >= 8 };
+}
+async function saveLoginAttempt(env, ipHash, success) {
+  await env.DB.prepare("INSERT INTO login_attempts(id, ip_hash, attempted_at, success) VALUES(?, ?, ?, ?)").bind(newId("la"), ipHash, nowIso(), success ? 1 : 0).run();
+  await env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at < ?").bind(new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()).run();
+}
+async function parseUpload(request, maxBytes = 18 * 1024 * 1024) {
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw new Error("The upload is too large.");
+  const form = await request.formData();
+  const files = form.getAll("files").filter(item => item && typeof item === "object" && "arrayBuffer" in item && item.size > 0);
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (total > maxBytes) throw new Error("The upload is too large.");
+  return { form, files };
+}
+function safeFileName(name) {
+  const base = text(name, 100).normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-");
+  return base || "upload";
+}
+async function storeMedia(env, file, visibility = "public") {
+  if (!env.MEDIA) throw new Error("Image storage is not connected yet. Configure the R2 bucket first.");
+  const allowed = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "video/mp4", "video/webm"]);
+  if (!allowed.has(file.type)) throw new Error("Use JPG, PNG, WEBP, AVIF, GIF, MP4 or WEBM files.");
+  const max = file.type.startsWith("video/") ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (file.size > max) throw new Error(`Each ${file.type.startsWith("video/") ? "video" : "image"} must be under ${file.type.startsWith("video/") ? "15 MB" : "8 MB"}.`);
+  const id = newId("med");
+  const key = `${visibility}/${new Date().toISOString().slice(0, 10)}/${id}-${safeFileName(file.name)}`;
+  await env.MEDIA.put(key, file.stream(), {
+    httpMetadata: { contentType: file.type, cacheControl: "public, max-age=86400" },
+    customMetadata: { mediaId: id, originalName: safeFileName(file.name) }
+  });
+  await env.DB.prepare(
+    "INSERT INTO media(id, object_key, file_name, content_type, size_bytes, visibility, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)"
+  ).bind(id, key, safeFileName(file.name), file.type, file.size, visibility, nowIso()).run();
+  return { id, fileName: safeFileName(file.name), contentType: file.type, sizeBytes: file.size, visibility, url: `/api/media/${id}` };
+}
+async function deleteMedia(env, mediaId) {
+  const media = await env.DB.prepare("SELECT id, object_key FROM media WHERE id=?").bind(mediaId).first();
+  if (!media) return false;
+  const usage = await env.DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) AS n"
+  ).bind(mediaId, mediaId).first();
+  if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove that reference first.");
+  await env.MEDIA?.delete(media.object_key);
+  await env.DB.prepare("DELETE FROM media WHERE id=?").bind(mediaId).run();
+  return true;
+}
+
+async function handleRequest({ request, env }) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
+  const method = request.method.toUpperCase();
+
+  if (method === "OPTIONS") return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  if (!isSameOrigin(request)) return fail("Cross-origin requests are not accepted.", 403, "ORIGIN_REJECTED");
+
+  if (path.startsWith("media/") && method === "GET") {
+    const id = decodeURIComponent(path.slice(6));
+    const media = await env.DB.prepare("SELECT * FROM media WHERE id=?").bind(id).first();
+    if (!media) return fail("File not found.", 404, "NOT_FOUND");
+    if (media.visibility !== "public") {
+      const session = await readSession(request, env.SESSION_SECRET).catch(() => null);
+      if (!session) return fail("You do not have access to this file.", 401, "UNAUTHENTICATED");
+    }
+    const object = await env.MEDIA?.get(media.object_key);
+    if (!object) return fail("File is missing from storage.", 404, "NOT_FOUND");
+    return makePublicImageResponse(object, media.content_type);
+  }
+
+  if (path === "health" && method === "GET") {
+    return json({ status: "ok", service: "sri-hash-jewellers-api", time: nowIso() });
+  }
+
+  if (path === "public/profile" && method === "GET") {
+    const profile = await getProfile(env.DB);
+    return json({ profile: publicProfile(profile) }, 200, { "cache-control": "public, max-age=60" });
+  }
+
+  if (path === "public/products" && method === "GET") {
+    const category = text(url.searchParams.get("category"), 60);
+    const search = text(url.searchParams.get("q"), 80).toLowerCase();
+    const data = await rows(env.DB.prepare(
+      `SELECT p.*, m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id AND m.visibility='public'
+       WHERE p.published=1 AND (?='' OR p.category=?) AND (?='' OR lower(p.name || ' ' || p.category || ' ' || p.description) LIKE ?)
+       ORDER BY p.sort_order ASC, p.created_at DESC LIMIT 100`
+    ).bind(category, category, search, `%${search}%`));
+    return json({ products: data.map(cleanProduct) }, 200, { "cache-control": "public, max-age=60" });
+  }
+
+  if (path === "public/services" && method === "GET") {
+    const data = await rows(env.DB.prepare("SELECT * FROM services WHERE published=1 ORDER BY sort_order ASC, title ASC"));
+    return json({ services: data.map(cleanService) }, 200, { "cache-control": "public, max-age=60" });
+  }
+
+  if (path === "public/locations" && method === "GET") {
+    const data = await rows(env.DB.prepare("SELECT * FROM locations WHERE published=1 ORDER BY sort_order ASC, title ASC"));
+    return json({ locations: data.map(cleanLocation) }, 200, { "cache-control": "public, max-age=60" });
+  }
+
+  if (path === "analytics" && method === "POST") {
+    const data = await readJson(request, 4_000);
+    await recordEvent(env, request, data);
+    return json({ ok: true });
+  }
+
+  if (path === "bookings" && method === "POST") {
+    const data = await readJson(request, 8_000);
+    const name = validateText(data.name, 80, "Name", true);
+    const phone = normalisePhone(data.phone);
+    const email = text(data.email, 120);
+    const serviceId = text(data.serviceId, 80);
+    const date = text(data.date, 10);
+    const time = text(data.time, 5);
+    const message = text(data.message, 1200);
+    if (!validPhone(phone)) return jsonBodyError("Enter a valid contact number.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < isoToday()) return jsonBodyError("Choose a valid appointment date.");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return jsonBodyError("Choose an available appointment time.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonBodyError("Enter a valid email address.");
+    const service = serviceId ? await env.DB.prepare("SELECT id,title FROM services WHERE id=? AND published=1").bind(serviceId).first() : null;
+    const serviceName = service?.title || text(data.serviceName, 100) || "Jewellery consultation";
+    const id = newId("book");
+    const reference = randomReference();
+    const created = nowIso();
+    await env.DB.prepare(
+      "INSERT INTO bookings(id, reference_code, customer_name, phone, email, service_id, service_name, appointment_date, appointment_time, message, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+    ).bind(id, reference, name, phone, email, service?.id || null, serviceName, date, time, message, created, created).run();
+    await env.DB.prepare(
+      "INSERT INTO page_events(id, visitor_key, event_type, page_path, product_id, created_at) VALUES(?, ?, 'booking_cta', '/booking', NULL, ?)"
+    ).bind(newId("evt"), "booking-" + id, created).run();
+    return json({ ok: true, reference, status: "pending", message: "Your request has been received. The team will contact you to confirm the appointment. No payment has been collected." }, 201);
+  }
+
+  if (path === "feedback" && method === "POST") {
+    let data, files = [];
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const parsed = await parseUpload(request, 18 * 1024 * 1024);
+      data = parsed.form;
+      files = parsed.files;
+    } else {
+      data = await readJson(request, 8_000);
+    }
+    const get = key => data instanceof FormData ? data.get(key) : data[key];
+    const rating = Number(get("rating"));
+    const message = text(get("message"), 1200);
+    const name = text(get("name"), 80) || "Customer";
+    const phone = normalisePhone(get("phone"));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return jsonBodyError("Choose a rating from 1 to 5.");
+    if (message.length < 8) return jsonBodyError("Please add a little more detail to your feedback.");
+    if (phone && !validPhone(phone)) return jsonBodyError("Enter a valid contact number or leave it blank.");
+    if (files.length > 3) return jsonBodyError("You can attach up to three photos.");
+    const id = newId("fb");
+    const created = nowIso();
+    await env.DB.prepare(
+      "INSERT INTO feedback(id, customer_name, phone, rating, message, source, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, 'website', 'new', ?, ?)"
+    ).bind(id, name, phone, rating, message, created, created).run();
+    for (const file of files) {
+      const media = await storeMedia(env, file, "private");
+      await env.DB.prepare("INSERT INTO feedback_media(feedback_id, media_id) VALUES(?, ?)").bind(id, media.id).run();
+    }
+    return json({ ok: true, message: "Thank you. Your feedback has been sent to the business team." }, 201);
+  }
+
+  if (path === "admin/setup" && method === "POST") {
+    if (!env.ADMIN_SETUP_TOKEN || !env.SESSION_SECRET) return fail("Admin setup secrets are not configured in Cloudflare.", 503, "SETUP_NOT_CONFIGURED");
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM admins").first();
+    if (Number(count?.n || 0) > 0) return fail("Initial admin setup has already been completed.", 409, "ALREADY_SETUP");
+    const data = await readJson(request, 4_000);
+    if (!safeEqual(text(data.setupToken, 200), env.ADMIN_SETUP_TOKEN)) return fail("The setup token is not valid.", 403, "INVALID_SETUP_TOKEN");
+    const email = text(data.email, 120).toLowerCase();
+    const password = String(data.password || "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonBodyError("Enter a valid admin email.");
+    if (password.length < 12 || password.length > 128) return jsonBodyError("Use an admin password with at least 12 characters.");
+    const id = newId("adm");
+    const credentials = await hashPassword(password);
+    await env.DB.prepare(
+      "INSERT INTO admins(id, email, password_hash, password_salt, active, created_at) VALUES(?, ?, ?, ?, 1, ?)"
+    ).bind(id, email, credentials.hash, credentials.salt, nowIso()).run();
+    const session = await createSession(id, env.SESSION_SECRET);
+    return json({ ok: true, email, message: "Admin account created." }, 201, { "set-cookie": session.cookie });
+  }
+
+  if (path === "admin/login" && method === "POST") {
+    if (!env.SESSION_SECRET) return fail("Admin authentication is not configured.", 503, "AUTH_NOT_CONFIGURED");
+    const limit = await checkLoginRate(env, request);
+    if (limit.blocked) return fail("Too many attempts. Wait 15 minutes before trying again.", 429, "RATE_LIMITED");
+    const data = await readJson(request, 4_000);
+    const email = text(data.email, 120).toLowerCase();
+    const password = String(data.password || "");
+    const admin = await env.DB.prepare("SELECT id, email, password_hash, password_salt, active FROM admins WHERE email=? LIMIT 1").bind(email).first();
+    const matched = Boolean(admin && admin.active && await verifyPassword(password, admin.password_salt, admin.password_hash));
+    await saveLoginAttempt(env, limit.ipHash, matched);
+    if (!matched) return fail("Email or password is incorrect.", 401, "INVALID_CREDENTIALS");
+    await env.DB.prepare("UPDATE admins SET last_login_at=? WHERE id=?").bind(nowIso(), admin.id).run();
+    const session = await createSession(admin.id, env.SESSION_SECRET);
+    return json({ ok: true, admin: { email: admin.email } }, 200, { "set-cookie": session.cookie });
+  }
+
+  if (path === "admin/logout" && method === "POST") {
+    return json({ ok: true }, 200, { "set-cookie": clearSessionCookie() });
+  }
+
+  if (path === "admin/session" && method === "GET") {
+    const auth = await getAdmin(request, env);
+    if (auth.response) return auth.response;
+    return json({ ok: true, admin: { email: auth.admin.email } });
+  }
+
+  if (path.startsWith("admin/")) {
+    const auth = await getAdmin(request, env);
+    if (auth.response) return auth.response;
+
+    if (path === "admin/dashboard" && method === "GET") {
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const today = new Date().toISOString().slice(0, 10);
+      const [views, visitors, products, pending, confirmed, feedbackNew, totalBookings, recentBookings, topProducts, eventTotals] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
+        env.DB.prepare("SELECT COUNT(DISTINCT visitor_key) AS n FROM page_events WHERE created_at>=?").bind(since).first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE published=1").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='pending'").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='confirmed' AND appointment_date>=?").bind(today).first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE status='new'").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings").first(),
+        env.DB.prepare("SELECT id, reference_code, customer_name, phone, service_name, appointment_date, appointment_time, status, created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all(),
+        env.DB.prepare("SELECT product_id, COUNT(*) AS views FROM page_events WHERE event_type='product_view' AND created_at>=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY views DESC LIMIT 5").bind(since).all(),
+        env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type").bind(since).all()
+      ]);
+      return json({
+        stats: {
+          pageViews30d: Number(views?.n || 0), uniqueVisitors30d: Number(visitors?.n || 0),
+          publishedProducts: Number(products?.n || 0), pendingBookings: Number(pending?.n || 0),
+          upcomingConfirmed: Number(confirmed?.n || 0), newFeedback: Number(feedbackNew?.n || 0),
+          totalBookings: Number(totalBookings?.n || 0)
+        },
+        recentBookings: recentBookings.results || [],
+        popularProducts: topProducts.results || [],
+        eventTotals: eventTotals.results || []
+      });
+    }
+
+    if (path === "admin/analytics" && method === "GET") {
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const daily = await rows(env.DB.prepare(
+        "SELECT substr(created_at,1,10) AS day, COUNT(*) AS views, COUNT(DISTINCT visitor_key) AS visitors FROM page_events WHERE event_type='page_view' AND created_at>=? GROUP BY substr(created_at,1,10) ORDER BY day"
+      ).bind(since));
+      const events = await rows(env.DB.prepare(
+        "SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type ORDER BY total DESC"
+      ).bind(since));
+      const products = await rows(env.DB.prepare(
+        "SELECT p.id, p.name, p.category, COUNT(e.id) AS views FROM products p LEFT JOIN page_events e ON e.product_id=p.id AND e.event_type='product_view' AND e.created_at>=? GROUP BY p.id ORDER BY views DESC LIMIT 20"
+      ).bind(since));
+      return json({ daily, events, products, rangeDays: 30 });
+    }
+
+    if (path === "admin/settings" && method === "GET") return json({ profile: await getProfile(env.DB) });
+    if (path === "admin/settings" && method === "PUT") {
+      const data = await readJson(request, 12_000);
+      const input = data.profile || {};
+      const current = await getProfile(env.DB);
+      const next = { ...current };
+      for (const key of PROFILE_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(input, key)) {
+          if (key === "gstinPublic") next[key] = Boolean(input[key]);
+          else next[key] = text(input[key], key === "description" || key === "privacyNotice" ? 1800 : 240);
+        }
+      }
+      next.primaryPhone = normalisePhone(next.primaryPhone);
+      next.secondaryPhone = normalisePhone(next.secondaryPhone);
+      next.whatsappNumber = normalisePhone(next.whatsappNumber);
+      if (!validPhone(next.primaryPhone)) return jsonBodyError("Add a valid primary contact number.");
+      if (next.gstin && !/^[0-9A-Z]{15}$/.test(next.gstin.toUpperCase())) return jsonBodyError("GSTIN should contain 15 letters and digits.");
+      next.gstin = next.gstin.toUpperCase();
+      await env.DB.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES('profile',?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at")
+        .bind(JSON.stringify(next), nowIso()).run();
+      return json({ ok: true, profile: next });
+    }
+
+    if (path === "admin/products" && method === "GET") {
+      const data = await rows(env.DB.prepare("SELECT p.*,m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id WHERE 1=1 ORDER BY p.sort_order,p.created_at DESC"));
+      return json({ products: data.map(cleanProduct) });
+    }
+    if (path === "admin/products" && method === "POST") {
+      const data = await readJson(request, 8_000);
+      const name = validateText(data.name, 120, "Product name", true);
+      const category = validateText(data.category, 60, "Category", true);
+      const description = text(data.description, 800);
+      const imageId = text(data.imageId, 80) || null;
+      const id = newId("prd"), created = nowIso();
+      await env.DB.prepare("INSERT INTO products(id,name,category,description,image_id,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)")
+        .bind(id, name, category, description, imageId, Number(data.sortOrder) || 0, data.published === false ? 0 : 1, created, created).run();
+      return json({ ok: true, id }, 201);
+    }
+    if (path.startsWith("admin/products/") && method === "PUT") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      const data = await readJson(request, 8_000);
+      const name = validateText(data.name, 120, "Product name", true);
+      const category = validateText(data.category, 60, "Category", true);
+      await env.DB.prepare("UPDATE products SET name=?,category=?,description=?,image_id=?,sort_order=?,published=?,updated_at=? WHERE id=?")
+        .bind(name, category, text(data.description,800), text(data.imageId,80) || null, Number(data.sortOrder)||0, data.published === false ? 0 : 1, nowIso(), id).run();
+      return json({ ok: true });
+    }
+    if (path.startsWith("admin/products/") && method === "DELETE") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      await env.DB.prepare("DELETE FROM products WHERE id=?").bind(id).run();
+      return json({ ok: true });
+    }
+
+    if (path === "admin/services" && method === "GET") {
+      const data = await rows(env.DB.prepare("SELECT * FROM services ORDER BY sort_order,title"));
+      return json({ services: data.map(cleanService) });
+    }
+    if (path === "admin/services" && method === "POST") {
+      const data = await readJson(request, 8_000);
+      const title = validateText(data.title, 100, "Service title", true);
+      const id = newId("svc"), now = nowIso();
+      await env.DB.prepare("INSERT INTO services(id,title,description,icon,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(id,title,text(data.description,800),text(data.icon,30)||"sparkles",Number(data.sortOrder)||0,data.published===false?0:1,now,now).run();
+      return json({ ok: true, id }, 201);
+    }
+    if (path.startsWith("admin/services/") && method === "PUT") {
+      const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request, 8_000);
+      await env.DB.prepare("UPDATE services SET title=?,description=?,icon=?,sort_order=?,published=?,updated_at=? WHERE id=?")
+        .bind(validateText(data.title,100,"Service title",true),text(data.description,800),text(data.icon,30)||"sparkles",Number(data.sortOrder)||0,data.published===false?0:1,nowIso(),id).run();
+      return json({ ok: true });
+    }
+    if (path.startsWith("admin/services/") && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM services WHERE id=?").bind(decodeURIComponent(path.split("/")[2] || "")).run();
+      return json({ ok: true });
+    }
+
+    if (path === "admin/locations" && method === "GET") {
+      const data = await rows(env.DB.prepare("SELECT * FROM locations ORDER BY sort_order,title"));
+      return json({ locations: data.map(cleanLocation) });
+    }
+    if (path === "admin/locations" && method === "POST") {
+      const data = await readJson(request, 8_000);
+      const title = validateText(data.title, 100, "Location title", true), id = newId("loc"), now = nowIso();
+      await env.DB.prepare("INSERT INTO locations(id,title,address,map_url,phone,hours,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .bind(id,title,text(data.address,300),text(data.mapUrl,500),text(data.phone,30),text(data.hours,120),Number(data.sortOrder)||0,data.published===false?0:1,now,now).run();
+      return json({ ok: true, id }, 201);
+    }
+    if (path.startsWith("admin/locations/") && method === "PUT") {
+      const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request, 8_000);
+      await env.DB.prepare("UPDATE locations SET title=?,address=?,map_url=?,phone=?,hours=?,sort_order=?,published=?,updated_at=? WHERE id=?")
+        .bind(validateText(data.title,100,"Location title",true),text(data.address,300),text(data.mapUrl,500),text(data.phone,30),text(data.hours,120),Number(data.sortOrder)||0,data.published===false?0:1,nowIso(),id).run();
+      return json({ ok: true });
+    }
+    if (path.startsWith("admin/locations/") && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM locations WHERE id=?").bind(decodeURIComponent(path.split("/")[2] || "")).run();
+      return json({ ok: true });
+    }
+
+    if (path === "admin/bookings" && method === "GET") {
+      const status = text(url.searchParams.get("status"), 20);
+      const bookings = await rows(env.DB.prepare(
+        "SELECT id,reference_code,customer_name,phone,email,service_name,appointment_date,appointment_time,message,status,admin_note,created_at,updated_at FROM bookings WHERE (?='' OR status=?) ORDER BY created_at DESC LIMIT 300"
+      ).bind(status, status));
+      return json({ bookings });
+    }
+    if (path.startsWith("admin/bookings/") && method === "PATCH") {
+      const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request, 6_000);
+      const status = text(data.status, 20);
+      if (!["pending","confirmed","rejected","completed","cancelled"].includes(status)) return jsonBodyError("Choose a valid booking status.");
+      const date = data.date ? text(data.date,10) : null;
+      const time = data.time ? text(data.time,5) : null;
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return jsonBodyError("Use a valid appointment date.");
+      if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return jsonBodyError("Use a valid appointment time.");
+      try {
+        await env.DB.prepare("UPDATE bookings SET status=?, appointment_date=COALESCE(?,appointment_date), appointment_time=COALESCE(?,appointment_time), admin_note=?, updated_at=? WHERE id=?")
+          .bind(status,date,time,text(data.adminNote,700),nowIso(),id).run();
+      } catch (error) {
+        if (String(error).includes("UNIQUE constraint")) return fail("That appointment slot is already confirmed. Choose another time.",409,"SLOT_TAKEN");
+        throw error;
+      }
+      return json({ ok: true });
+    }
+
+    if (path === "admin/feedback" && method === "GET") {
+      const data = await rows(env.DB.prepare(
+        "SELECT f.*, GROUP_CONCAT(fm.media_id) AS media_ids FROM feedback f LEFT JOIN feedback_media fm ON fm.feedback_id=f.id GROUP BY f.id ORDER BY f.created_at DESC LIMIT 300"
+      ));
+      return json({ feedback: data.map(item => ({ ...item, media: item.media_ids ? item.media_ids.split(",").map(id => ({ id, url: `/api/media/${id}` })) : [] })) });
+    }
+    if (path.startsWith("admin/feedback/") && method === "PATCH") {
+      const id = decodeURIComponent(path.split("/")[2] || ""), data = await readJson(request, 3_000);
+      const status = text(data.status,20);
+      if (!["new","reviewed","archived"].includes(status)) return jsonBodyError("Choose a valid feedback status.");
+      await env.DB.prepare("UPDATE feedback SET status=?, updated_at=? WHERE id=?").bind(status,nowIso(),id).run();
+      return json({ ok: true });
+    }
+    if (path.startsWith("admin/feedback/") && method === "DELETE") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      const mediaRows = await rows(env.DB.prepare("SELECT m.id,m.object_key FROM media m JOIN feedback_media fm ON fm.media_id=m.id WHERE fm.feedback_id=?").bind(id));
+      for (const media of mediaRows) {
+        await env.MEDIA?.delete(media.object_key);
+        await env.DB.prepare("DELETE FROM media WHERE id=?").bind(media.id).run();
+      }
+      await env.DB.prepare("DELETE FROM feedback WHERE id=?").bind(id).run();
+      return json({ ok: true });
+    }
+
+    if (path === "admin/media" && method === "GET") {
+      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,visibility,created_at FROM media ORDER BY created_at DESC LIMIT 200"));
+      return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}` })) });
+    }
+    if (path === "admin/media" && method === "POST") {
+      const { files } = await parseUpload(request);
+      if (!files.length) return jsonBodyError("Choose at least one file to upload.");
+      if (files.length > 8) return jsonBodyError("Upload up to eight files at a time.");
+      const stored = [];
+      for (const file of files) stored.push(await storeMedia(env,file,"public"));
+      return json({ ok: true, media: stored },201);
+    }
+    if (path.startsWith("admin/media/") && method === "DELETE") {
+      const id = decodeURIComponent(path.split("/")[2] || "");
+      try {
+        const deleted = await deleteMedia(env,id);
+        return deleted ? json({ok:true}) : fail("File not found.",404,"NOT_FOUND");
+      } catch (error) {
+        return fail(error.message,409,"MEDIA_IN_USE");
+      }
+    }
+
+    if (path === "admin/reviews" && method === "GET") {
+      const reviews = await rows(env.DB.prepare("SELECT * FROM google_reviews ORDER BY created_at DESC LIMIT 200"));
+      const clicks = await env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='google_review_click'").first();
+      return json({ reviews, reviewLinkClicks: Number(clicks?.n || 0), connected: false, connectionNote: "Automatic Google review sync needs Google Business Profile API access approval and OAuth setup. The public review link can be used before that approval." });
+    }
+  }
+
+  return fail("API route not found.", 404, "NOT_FOUND");
+}
+
+export async function onRequest(context) {
+  try {
+    return await handleRequest(context);
+  } catch (error) {
+    const message = String(error?.message || "Unexpected server error.");
+    if (message.includes("Request is too large") || message.includes("upload is too large")) return fail(message,413,"PAYLOAD_TOO_LARGE");
+    if (message.includes("UNIQUE constraint")) return fail("A record with those details already exists.",409,"CONFLICT");
+    // Do not return SQL, credentials, or provider internals to the browser.
+    console.error("Sri Hash API error:", message);
+    return fail("The request could not be completed. Please try again.",500,"SERVER_ERROR");
+  }
+}

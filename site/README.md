@@ -1,15 +1,11 @@
-# SRI HASH Jewellers
+# Customer website
 
-Premium, mobile-first jewellery showcase and enquiry website for SRI HASH Jewellers, serving Bhimavaram.
+The public website is served from this folder by Cloudflare Pages. Its content is dynamic: the page fetches the business profile, published products, services and locations from the Pages Functions API.
 
-## Contacts
-- Phone / WhatsApp: 8309535451
-- Alternate contact: 8500004309
-- Email: srihash9801@gmail.com
-- Service area: Bhimavaram
-- Hours: 8:00 AM–9:00 PM, open daily
+- `index.html` — public website structure.
+- `assets/site.css` — responsive customer-facing styles.
+- `assets/site.js` — API integration, product rendering, booking, feedback and analytics.
+- `assets/brand-mark.svg` — editable vector brand mark.
+- `admin/` — private owner portal interface. API authentication is enforced server-side; hiding the page is not the security boundary.
 
-## Deployment
-Cloudflare Pages / Cloudflare free-tier-friendly static hosting.
-
-Live gold-rate support is an optional future feature and remains disabled until a verified provider is configured. Never publish API keys or private customer information.
+Do not put credentials, admin secrets or private customer information in this folder. Anything in this directory is public.
