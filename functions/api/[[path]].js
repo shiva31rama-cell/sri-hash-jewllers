@@ -149,7 +149,7 @@ export async function onRequest(context) {
         env.DB.prepare("SELECT * FROM products WHERE status='active' ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT * FROM services WHERE status='active' ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT * FROM locations WHERE status='active' ORDER BY sort_order,label").all(),
-        env.DB.prepare("SELECT customer_name,rating,message,created_at FROM feedback WHERE status='published' AND consent_public=1 ORDER BY created_at DESC LIMIT 8").all()
+        env.DB.prepare("SELECT customer_name,rating,message,media_url,created_at FROM feedback WHERE status='published' AND consent_public=1 ORDER BY created_at DESC LIMIT 8").all()
       ]);
       return json({
         settings: {
@@ -245,11 +245,11 @@ export async function onRequest(context) {
       }
       await env.DB.prepare("DELETE FROM login_attempts WHERE ip_hash=?").bind(throttle.hash).run();
       const token = await createSession(env.ADMIN_SESSION_SECRET);
-      return json({ok:true},{status:200,headers:{"set-cookie":cookie(token)}});
+      return json({ok:true},200,{"set-cookie":cookie(token)});
     }
 
     if (area === "admin" && action === "logout" && method === "POST") {
-      return json({ok:true},{status:200,headers:{"set-cookie":cookie("",0)}});
+      return json({ok:true},200,{"set-cookie":cookie("",0)});
     }
 
     if (area === "admin" && action === "me" && method === "GET") {
