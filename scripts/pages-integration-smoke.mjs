@@ -83,8 +83,6 @@ try {
   const feedbackMessage = "Integration test feedback from the customer flow.";
   await customer.locator("#feedback-form input[name='rating'][value='5']").check({ force: true });
   await customer.locator("#feedback-form textarea[name='message']").fill(feedbackMessage);
-  await customer.locator("#feedback-form input[name='name']").fill(bookingName);
-  await customer.locator("#feedback-form input[name='phone']").fill("9876543210");
   const feedbackResponse = expectApi(customer, "/api/feedback", "POST", 201);
   await customer.locator("#feedback-form button[type='submit']").click();
   await feedbackResponse;
