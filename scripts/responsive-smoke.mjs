@@ -139,7 +139,7 @@ async function testCustomer(browser) {
   await page.locator("[data-category='Rings']").click();
   assert.equal(await page.locator(".product-card").count(), 1);
   await page.locator("#catalog-search").fill("no matching design");
-  assert.equal(await page.locator(".empty-state").count(), 1);
+  assert.equal(await page.locator("#product-grid .empty-state").count(), 1);
   await page.locator("#catalog-search").fill("");
   await page.locator("[data-category='All']").click();
 
