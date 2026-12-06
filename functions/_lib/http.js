@@ -22,7 +22,10 @@ export async function readJson(request, maxBytes = 32_000) {
   try {
     return JSON.parse(text || "{}");
   } catch {
-    throw new Error("Invalid JSON request.");
+    const error = new Error("Invalid JSON request.");
+    error.status = 400;
+    error.code = "INVALID_JSON";
+    throw error;
   }
 }
 
