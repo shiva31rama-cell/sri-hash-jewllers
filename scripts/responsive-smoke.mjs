@@ -162,10 +162,17 @@ async function testCustomer(browser) {
   assert.equal(await mobileNav.evaluate(el => getComputedStyle(el).display !== "none"), true);
   const mobileNavBounds = await mobileNav.boundingBox();
   assert.ok(mobileNavBounds && mobileNavBounds.y + mobileNavBounds.height <= 844 + 1);
+  const consentBanner = page.locator("#analytics-consent");
+  if (await consentBanner.isVisible()) {
+    const consentBounds = await consentBanner.boundingBox();
+    assert.ok(consentBounds && consentBounds.y + consentBounds.height <= mobileNavBounds.y,
+      "Analytics consent banner must sit above, not over, the mobile navigation.");
+  }
 
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
     const metrics = await assertNoHorizontalOverflow(page, "customer");
     if ([320, 390, 768, 1440].includes(width)) await saveScreenshot(page, "customer-" + width + ".png");
     results.push({ width, documentWidth: metrics.documentWidth });
@@ -188,6 +195,12 @@ async function testAdmin(browser) {
   assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Appointments", "Catalogue", "Feedback", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
+  const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
+  const adminNavBounds = await page.locator(".mobile-admin-nav").boundingBox();
+  assert.ok(moreSheetBounds && adminNavBounds && moreSheetBounds.x >= 0 &&
+    moreSheetBounds.x + moreSheetBounds.width <= 390 &&
+    moreSheetBounds.y + moreSheetBounds.height <= adminNavBounds.y,
+    "The admin More sheet must fit above the fixed mobile navigation.");
   await page.locator("#mobile-more-panel").getByRole("button", { name: "Services" }).click();
   assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Services");
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
@@ -196,6 +209,7 @@ async function testAdmin(browser) {
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
     const metrics = await assertNoHorizontalOverflow(page, "admin");
     if ([320, 390, 768, 1440].includes(width)) await saveScreenshot(page, "admin-" + width + ".png");
     if (width <= 740) {
