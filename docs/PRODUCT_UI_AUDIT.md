@@ -97,14 +97,17 @@ Firebase Authentication and Firebase Storage are separate products. Firebase is 
 
 ## 8. Validation limits
 
-The repository now has two GitHub Actions workflows:
+The repository now has three GitHub Actions workflows:
 
 - JavaScript syntax, gold-calculation unit tests, API route/security regression tests, and SQL migrations against a temporary SQLite database.
 - Chromium responsive browser smoke tests for the customer storefront and owner portal.
+- A local Cloudflare Pages + D1 integration smoke that applies the full migration set to a disposable local D1 database, starts the real Pages Functions, and tests customer and owner workflows through Chromium.
 
 The API regression tests execute the actual Pages Function handler with a D1 test double. They cover cross-origin rejection, unauthenticated admin access, malformed JSON and required-field validation, booking creation, booking rate limiting, feedback rating validation, public-profile privacy, and signed-owner catalogue creation. They do not connect to the deployed D1 database.
 
-The responsive tests use deterministic API fixtures with a local static server. They validate front-end rendering and selected interactions, not live D1/API integration, production bindings or secrets, R2 uploads, Firebase sign-in, Google review import or payment flows.
+The Pages/D1 integration test uses a real local D1 database and the repository's actual Pages Functions with throwaway CI-only secrets. It verifies local D1 readiness and migrations, unauthenticated owner API rejection, appointment creation, private feedback submission, first-owner setup, owner session persistence after reload, appointment confirmation, feedback review, catalogue create/edit and public catalogue visibility, and owner logout/sign-in. It does not contact the remote D1 database or use production owner credentials.
+
+The responsive tests use deterministic API fixtures with a local static server. They validate front-end rendering and selected interactions, not R2 uploads, Firebase sign-in, Google review import or payment flows.
 
 The current browser pass covers portrait viewport widths only. Physical phones/tablets, phone/tablet landscape, keyboard-only navigation, screen-reader behavior, reduced-motion behavior and full accessibility audits remain release tasks.
 
@@ -113,7 +116,7 @@ The current browser pass covers portrait viewport widths only. Physical phones/t
 1. Review the consolidated `main` code and both CI workflows.
 2. Verify D1 binding and migration state without resetting the existing database.
 3. Configure owner secrets and complete one-time owner setup.
-4. Test customer and owner workflows locally with D1.
+4. Repeat customer and owner workflow tests against local D1 (CI now provides this integration check); use a separate owner-approved verification session before any live data or production rollout.
 5. Add the original logo and approved product photographs.
 6. Configure R2 and test public assets versus private feedback/bill attachments.
 7. Implement optional Firebase customer sign-in with server-side token verification; keep the owner role independent.
@@ -169,3 +172,29 @@ Owner UI interactions exercised:
 Screenshots were captured at 320, 390, 768 and 1440 CSS pixels for both applications. The workflow artifact is named `sri-hash-responsive-screenshots` and is retained by GitHub Actions for seven days after the run (until 13 December 2026).
 
 **What this pass does not prove:** API responses are mocked; no real D1, Cloudflare Pages Functions, Firebase, R2, production owner credentials or business data were used. The test is Chromium emulation, not testing on a physical handset. Landscape orientation, keyboard/screen-reader behavior, complete accessibility, and real backend workflows still need testing.
+
+## 12. Local Pages + D1 integration QA — 6 December 2026
+
+**Code under test:** `2a00ae614eddda38596c70d92c6eb73002fba98a`.
+
+**Successful GitHub Actions run:** https://github.com/shiva31rama-cell/sri-hash-jewllers/actions/runs/47667068233
+
+The workflow applied migrations `0001` through `0005` to a disposable local D1 database, started the real Pages Functions using Wrangler and exercised the app in Chromium. The run emitted `PAGES_D1_INTEGRATION_PASS`.
+
+The 11 verified checks were:
+
+1. Local D1 health and migrations.
+2. Unauthenticated owner API rejection.
+3. Customer appointment submission.
+4. Customer private feedback submission.
+5. One-time owner account setup.
+6. Owner session persistence after reload.
+7. Owner appointment confirmation.
+8. Owner feedback review.
+9. Owner catalogue create and edit.
+10. Public catalogue visibility after edit.
+11. Owner logout and sign-in.
+
+The test uses generated sample data, a temporary local database and throwaway CI-only credentials. The records disappear with the CI runner. It does not use the live D1 database, production owner credentials, real business/customer records, R2, Firebase or payment services.
+
+**Remaining verification:** run a separate owner-approved UAT with test records in the intended environment before release. Physical phones/tablets, landscape, keyboard and screen-reader behavior, full accessibility/security review, storage bindings, Google Business Profile and production deployment are not covered by this integration pass.
