@@ -195,6 +195,7 @@
 
 
 /* Product quick-view: compact card to focused details sheet */
+.product-card-open .product-visual{display:block}
 .product-card{display:flex;flex-direction:column;min-width:0}
 .product-card-open{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
 .product-card-open:focus-visible{outline:3px solid rgba(189,155,94,.5);outline-offset:3px}
