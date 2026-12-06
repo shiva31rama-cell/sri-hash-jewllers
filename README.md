@@ -92,12 +92,13 @@ Run the gold-calculation tests with:
 node --test scripts/gold-calculation.test.mjs
 ```
 
-GitHub Actions runs two validation workflows:
+GitHub Actions runs three validation workflows:
 
 - **Validate website and database** checks JavaScript syntax, runs gold-calculation tests, exercises API route/security behavior with a D1 test double (including booking validation, rate limits, origin checks, owner authentication and catalogue creation), and applies SQL migrations to an isolated SQLite database.
 - **Responsive browser smoke tests** launches Chromium against a local static copy of the customer site and owner portal, supplies deterministic API fixtures, checks key navigation and catalogue interactions, and tests seven viewport widths (320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels). Screenshots are uploaded as a short-lived workflow artifact.
+- **Cloudflare Pages and local D1 integration smoke** applies all repository migrations to a disposable local D1 database, starts the real Pages Functions with Wrangler, and uses Chromium to submit a customer appointment and private feedback, set up/sign in an owner, confirm the appointment, review feedback, create/edit a catalogue item and verify that the edited item is public.
 
-The API tests execute the actual Pages Function handler but use a D1 test double; they do not connect to the deployed D1 database. Browser tests validate the front-end UI with fixture data. Neither workflow validates live production bindings, real owner credentials, R2/Firebase services, physical devices, landscape orientation, assistive technology or production deployment.
+The API regression tests execute the actual Pages Function handler with a D1 test double. The Pages integration workflow uses a real local D1 database and Pages Functions, but it does not connect to the deployed D1 database. It uses throwaway CI-only credentials and temporary test records. No production secrets, account credentials, live business records or remote D1 resources are used. The responsive workflow still uses fixture API responses. None of these workflows validates R2/Firebase services, payment flows, physical devices, landscape orientation, assistive technology or production deployment.
 
 ## Release boundaries
 
