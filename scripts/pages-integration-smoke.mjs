@@ -138,7 +138,7 @@ try {
   const feedbackPatch = expectApi(owner, "/api/admin/feedback/" + feedbackId, "PATCH", 200);
   await feedbackStatus.selectOption("reviewed");
   await feedbackPatch;
-  const storedFeedback = await owner.request.get(new URL("/api/admin/feedback", BASE_URL));
+  const storedFeedback = await owner.request.get(BASE_URL + "/api/admin/feedback");
   assert.equal(storedFeedback.status(), 200);
   const storedFeedbackPayload = await storedFeedback.json();
   assert.equal(storedFeedbackPayload.feedback.find(item => item.id === feedbackId)?.status, "reviewed");
@@ -166,7 +166,7 @@ try {
 
   // Confirm the edited product is actually public through the public catalogue API.
   const publicProductsResponse = await owner.request.get(
-    new URL("/api/public/products?q=" + encodeURIComponent(productName + " Edited"), BASE_URL)
+    BASE_URL + "/api/public/products?q=" + encodeURIComponent(productName + " Edited")
   );
   assert.equal(publicProductsResponse.status(), 200);
   const publicProducts = await publicProductsResponse.json();
