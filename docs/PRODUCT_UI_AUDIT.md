@@ -97,20 +97,25 @@ Firebase Authentication and Firebase Storage are separate products. Firebase is 
 
 ## 8. Validation limits
 
-The repository CI is configured to check JavaScript syntax, run gold calculation unit tests and apply all SQL migrations to a temporary SQLite database.
+The repository now has two GitHub Actions workflows:
 
-Those checks do not prove that production bindings/secrets work, R2 uploads work, Firebase sign-in works, Google review import works, or all browser flows pass. Responsive CSS exists, but manual validation is still required at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels and in phone/tablet landscape. Keyboard, reduced-motion and accessibility checks remain release tasks.
+- JavaScript syntax, gold-calculation unit tests and SQL migrations against a temporary SQLite database.
+- Chromium responsive browser smoke tests for the customer storefront and owner portal.
+
+The responsive tests use deterministic API fixtures with a local static server. They validate front-end rendering and selected interactions, not live D1/API integration, production bindings or secrets, owner authentication security, R2 uploads, Firebase sign-in, Google review import or payment flows.
+
+The current browser pass covers portrait viewport widths only. Physical phones/tablets, phone/tablet landscape, keyboard-only navigation, screen-reader behavior, reduced-motion behavior and full accessibility audits remain release tasks.
 
 ## 9. Release sequence
 
-1. Review the consolidated `main` code and CI result.
+1. Review the consolidated `main` code and both CI workflows.
 2. Verify D1 binding and migration state without resetting the existing database.
 3. Configure owner secrets and complete one-time owner setup.
 4. Test customer and owner workflows locally with D1.
 5. Add the original logo and approved product photographs.
 6. Configure R2 and test public assets versus private feedback/bill attachments.
 7. Implement optional Firebase customer sign-in with server-side token verification; keep the owner role independent.
-8. Complete browser, accessibility, responsive, privacy and security testing before production deployment.
+8. Complete landscape, physical-device, accessibility, privacy, security and production integration checks before production deployment.
 
 Do not enable billing, upload private business/customer files or deploy until the relevant resource, privacy and access-control checks are complete.
 
@@ -134,4 +139,31 @@ Reference patterns reviewed from public app listings (not copied branding or scr
 
 Catalogue records remain reference designs. Product images appear only when approved media is actually uploaded. Feedback photo attachments are no longer offered in the customer form until secure media storage is connected.
 
-This is source-level implementation, not a completed browser/device QA pass. Test at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels, plus phone and tablet landscape.
+The initial source update was followed by Chromium browser testing and screenshot inspection. A later mobile adjustment hides the duplicate hero quick-actions panel on phone widths (the same destinations remain in the fixed bottom navigation) and reduces the analytics-consent banner height. Tablet and desktop retain the hero panel.
+
+## 11. Responsive browser QA results — 6 December 2026
+
+**Code under test:** `bffcf943a7675833976e9a849041daf4a9820c85` (latest UI implementation before the documentation-only update).
+
+**Successful GitHub Actions run:** https://github.com/shiva31rama-cell/sri-hash-jewllers/actions/runs/47663975345
+
+Both the customer site and the owner portal were rendered in Chromium at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels. At every tested width, the reported document width equalled the viewport width; no horizontal document overflow was detected.
+
+Customer interactions exercised:
+- Mobile menu opens and closes with its expanded state updated.
+- Product search and category filtering.
+- Saved design survives a page reload and filters the catalogue.
+- Design quick-view opens, shows the selected fixture design, saves an unsaved design and closes.
+- Gold estimator advanced fields expand and collapse.
+- Customer mobile bottom navigation remains within the viewport.
+- Analytics consent banner remains above the fixed mobile navigation.
+
+Owner UI interactions exercised:
+- The browser test supplied a mocked owner session and fixture data to test the interface only.
+- Four primary mobile tabs are visible; the More panel opens, stays within the viewport above the fixed bottom navigation and navigates to Services.
+- Mobile bottom navigation and desktop sidebar switch at the expected breakpoint.
+- No horizontal document overflow was detected across the seven widths.
+
+Screenshots were captured at 320, 390, 768 and 1440 CSS pixels for both applications. The workflow artifact is named `sri-hash-responsive-screenshots` and is retained by GitHub Actions for seven days after the run (until 13 December 2026).
+
+**What this pass does not prove:** API responses are mocked; no real D1, Cloudflare Pages Functions, Firebase, R2, production owner credentials or business data were used. The test is Chromium emulation, not testing on a physical handset. Landscape orientation, keyboard/screen-reader behavior, complete accessibility, and real backend workflows still need testing.

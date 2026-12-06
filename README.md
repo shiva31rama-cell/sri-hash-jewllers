@@ -92,7 +92,12 @@ Run the gold-calculation tests with:
 node --test scripts/gold-calculation.test.mjs
 ```
 
-GitHub Actions checks JavaScript syntax, runs gold-calculation tests and applies SQL migrations to an isolated SQLite database. Those checks do not replace manual browser, accessibility, device or production integration testing.
+GitHub Actions runs two validation workflows:
+
+- **Validate website and database** checks JavaScript syntax, runs the gold-calculation tests and applies SQL migrations to an isolated SQLite database.
+- **Responsive browser smoke tests** launches Chromium against a local static copy of the customer site and owner portal, supplies deterministic API fixtures, checks key navigation and catalogue interactions, and tests seven viewport widths (320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels). Screenshots are uploaded as a short-lived workflow artifact.
+
+The browser tests validate the front-end UI with fixture data. They do not validate live D1/API integration, real owner credentials, R2/Firebase services, physical devices, landscape orientation, assistive technology or production deployment.
 
 ## Release boundaries
 
