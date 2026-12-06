@@ -1,0 +1,522 @@
+const root = document.querySelector("#admin-root");
+const toast = document.querySelector("#admin-toast");
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], bookings: [], feedback: [], media: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
+const NAV = [
+  ["dashboard","Overview","◫"],["bookings","Appointments","◷"],["products","Catalogue","◇"],["gallery","Gallery","▧"],
+  ["services","Services","✧"],["locations","Locations","⌖"],["feedback","Feedback","☆"],
+  ["gold","Gold desk","₹"],["reviews","Google reviews","↗"],["media","Media library","▧"],["analytics","Reports","⌁"],["settings","Business profile","⚙"]
+];
+const $ = (sel, scope = root) => scope.querySelector(sel);
+const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[ch]);
+const moneyDate = value => value ? new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
+const nice = value => String(value || "").replace(/_/g," ").replace(/\b\w/g, char => char.toUpperCase());
+async function api(path, options = {}) {
+  const response = await fetch(`/api/${path}`, {
+    credentials: "same-origin",
+    ...options,
+    headers: { ...(options.body instanceof FormData ? {} : { "content-type": "application/json" }), ...(options.headers || {}) }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload?.error?.message || "Request failed.");
+  return payload;
+}
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => toast.classList.remove("show"), 3000);
+}
+function statusMessage(element, message, success = false) {
+  element.textContent = message;
+  element.className = `auth-status ${success ? "success" : ""}`.trim();
+}
+function renderAuth(mode = "login", message = "") {
+  root.innerHTML = `
+    <div class="auth-wrap">
+      <section class="auth-brand-panel">
+        <a class="auth-brand" href="/"><span><strong>SRI HASH</strong><small>JEWELLERS</small></span></a>
+        <div class="auth-pitch"><span class="auth-eyebrow">OWNER WORKSPACE</span><h1>One place to manage<br><em>your business.</em></h1><p>Manage appointment requests, update your catalogue and business information, review customer feedback and understand how customers use your website.</p></div>
+        <div class="auth-bottom">PRIVATE ACCESS · SRI HASH JEWELLERS</div>
+      </section>
+      <section class="auth-panel">
+        <span class="auth-eyebrow">${mode === "setup" ? "FIRST-TIME CONFIGURATION" : "SECURE OWNER ACCESS"}</span>
+        <h2>${mode === "setup" ? "Create the owner account" : "Welcome back."}</h2>
+        <p>${mode === "setup" ? "Create the first admin account once. The setup token is a Cloudflare secret—not your website password." : "Sign in to manage your business website."}</p>
+        <form class="auth-form" id="auth-form">
+          ${mode === "setup" ? '<label class="auth-field"><span>One-time setup token</span><input name="setupToken" type="password" required autocomplete="off"></label>' : ""}
+          <label class="auth-field"><span>Admin email</span><input name="email" type="email" required autocomplete="username" maxlength="120" placeholder="owner@example.com"></label>
+          <label class="auth-field"><span>Password</span><input name="password" type="password" required autocomplete="${mode === "setup" ? "new-password" : "current-password"}" minlength="${mode === "setup" ? "12" : "1"}" maxlength="128" placeholder="${mode === "setup" ? "At least 12 characters" : "Your password"}"></label>
+          <button class="primary-btn" type="submit">${mode === "setup" ? "Create owner account" : "Sign in to owner portal"}</button>
+          <div class="auth-status" id="auth-status" role="status">${esc(message)}</div>
+        </form>
+        <button class="link-btn" id="auth-switch" type="button">${mode === "setup" ? "Already created an owner account? Sign in" : "First time here? Set up the owner account"}</button>
+        <div class="auth-hint">Keep this portal private. Do not share your admin password or setup token. The first-time setup route locks automatically after the first admin account is created.</div>
+      </section>
+    </div>`;
+  $("#auth-switch").addEventListener("click", () => renderAuth(mode === "setup" ? "login" : "setup"));
+  $("#auth-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget, button = $("button[type=submit]", form), status = $("#auth-status");
+    const data = Object.fromEntries(new FormData(form).entries());
+    button.disabled = true;
+    button.textContent = mode === "setup" ? "Creating account…" : "Signing in…";
+    try {
+      await api(mode === "setup" ? "admin/setup" : "admin/login", { method: "POST", body: JSON.stringify(data) });
+      await enterApp();
+    } catch (error) {
+      statusMessage(status, error.message);
+      button.disabled = false;
+      button.textContent = mode === "setup" ? "Create owner account" : "Sign in to owner portal";
+    }
+  });
+}
+function shell() {
+  const navGroups = [
+    ["OVERVIEW",["dashboard"]],
+    ["CUSTOMERS",["bookings","feedback"]],
+    ["STOREFRONT",["products","gallery","services","locations"]],
+    ["BILLING",["gold"]],
+    ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
+  ];
+  const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${item[2]}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
+  root.innerHTML = `
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="side-brand" href="/"><span><strong>SRI HASH</strong><small>OWNER WORKSPACE</small></span></a>
+        <div class="side-caption">BUSINESS MANAGEMENT</div>
+        <nav class="side-nav" aria-label="Owner navigation">${links}</nav>
+        <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
+      </aside>
+      <main class="admin-main">
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar">SH</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
+        <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
+      </main>
+    </div>`;
+  root.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.page)));
+  $("#logout-button").addEventListener("click", logout);
+  const themeButton=$("#admin-theme-toggle");
+  const applyTheme=theme=>{document.documentElement.dataset.theme=theme;localStorage.setItem("sri-hash-admin-theme",theme);};
+  applyTheme(localStorage.getItem("sri-hash-admin-theme")||"light");
+  themeButton?.addEventListener("click",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+}
+async function loadData() {
+  const [dashboard, profile, products, services, locations] = await Promise.all([
+    api("admin/dashboard"),api("admin/settings"),api("admin/products"),api("admin/services"),api("admin/locations")
+  ]);
+  state.dashboard = dashboard;
+  state.profile = profile.profile;
+  state.products = products.products;
+  state.services = services.services;
+  state.locations = locations.locations;
+}
+async function enterApp() {
+  try {
+    const session = await api("admin/session");
+    state.admin = session.admin;
+    await loadData();
+    shell();
+    renderPage();
+  } catch {
+    renderAuth();
+  }
+}
+function navigate(page) {
+  state.page = NAV.some(item => item[0] === page) ? page : "dashboard";
+  shell();
+  renderPage();
+}
+function pageHeader(label, title, description, action = "") {
+  return `<div class="page-head"><div><div class="eyebrow">${esc(label)}</div><h1>${esc(title)}</h1><p>${esc(description || "")}</p></div>${action}</div>`;
+}
+function renderDashboard() {
+  const stats = state.dashboard?.stats || {};
+  const recent = state.dashboard?.recentBookings || [];
+  const events = state.dashboard?.eventTotals || [];
+  const bookingRows = recent.length ? recent.map(item => `<tr><td><div class="table-primary">${esc(item.customer_name)}</div><div class="table-sub">${esc(item.reference_code)}</div></td><td>${esc(item.service_name)}</td><td>${moneyDate(item.appointment_date)} · ${esc(item.appointment_time)}</td><td><span class="pill ${esc(item.status)}">${nice(item.status)}</span></td><td><button class="action-btn" data-open-bookings="1">View</button></td></tr>`).join("") : '<tr><td colspan="5"><div class="blank-state">No appointments yet.</div></td></tr>';
+  const eventRows = events.map(item => `<div class="bar-row"><span>${nice(item.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(item.total)/(Math.max(...events.map(e=>Number(e.total)),1))*100))}%"></div></div><strong>${item.total}</strong></div>`).join("");
+  return `
+    ${pageHeader("BUSINESS AT A GLANCE","Good to see you.","A live overview of website activity, appointments and customer feedback.")}
+    <div class="stat-grid">
+      <article class="stat-card"><div class="stat-label">Website views · 30 days</div><div class="stat-value">${Number(stats.pageViews30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Page views recorded by this website</div></article>
+      <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Distinct session IDs · not people</div></article>
+      <article class="stat-card"><div class="stat-label">Pending appointments</div><div class="stat-value">${stats.pendingBookings||0}</div><div class="stat-foot">Requests waiting for your response</div></article>
+      <article class="stat-card"><div class="stat-label">New customer feedback</div><div class="stat-value">${stats.newFeedback||0}</div><div class="stat-foot">Private website feedback to review</div></article>
+    </div>
+    <div class="dashboard-grid">
+      <section class="panel"><div class="panel-head"><h2>Recent appointment requests</h2><button class="action-btn" data-open-bookings="1">All appointments ↗</button></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Service</th><th>Preferred slot</th><th>Status</th><th></th></tr></thead><tbody>${bookingRows}</tbody></table></div></section>
+      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows || '<p class="subtle">Activity will appear as customers use the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are first-party and approximate. Session totals count opt-in browser session identifiers, not verified people.</p></div></section>
+    </div>
+    <div class="notice" style="margin-top:17px">Appointment requests are not automatically confirmed. Review each request and mark it confirmed only after you have contacted the customer and agreed on the date and time.</div>`;
+}
+function renderBookings() {
+  return `
+    ${pageHeader("CUSTOMER RELATIONSHIPS","Appointment requests","Review requests, contact customers and confirm only the slots you have agreed.")}
+    <div class="toolbar"><div class="toolbar-left"><select id="booking-filter" class="select-small"><option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div><div class="toolbar-right"><button class="action-btn" id="refresh-bookings">Refresh list ↻</button></div></div>
+    <section class="panel"><div class="table-wrap"><table><thead><tr><th>Reference / Customer</th><th>Contact</th><th>Service</th><th>Preferred date</th><th>Time</th><th>Status</th><th>Action</th></tr></thead><tbody id="booking-rows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div></section>
+    <div class="notice" style="margin-top:15px">Confirming an appointment reserves that date and time in the website database. If that slot is already confirmed for another customer, the system will reject the duplicate confirmation.</div>`;
+}
+async function refreshBookings() {
+  const status = $("#booking-filter")?.value || "";
+  const result = await api(`admin/bookings${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+  state.bookings = result.bookings || [];
+  const target = $("#booking-rows");
+  if (!target) return;
+  target.innerHTML = state.bookings.length ? state.bookings.map(item => `
+    <tr><td><div class="table-primary">${esc(item.reference_code)}</div><div class="table-sub">${esc(item.customer_name)} · ${moneyDate(item.created_at)}</div></td>
+    <td><div>${esc(item.phone)}</div>${item.email ? `<div class="table-sub">${esc(item.email)}</div>` : ""}</td><td>${esc(item.service_name)}</td><td>${esc(item.appointment_date)}</td><td>${esc(item.appointment_time)}</td><td><span class="pill ${esc(item.status)}">${nice(item.status)}</span></td>
+    <td><button class="action-btn" data-booking-edit="${esc(item.id)}">Manage</button></td></tr>
+  `).join("") : '<tr><td colspan="7"><div class="blank-state">No appointment requests in this view.</div></td></tr>';
+  target.querySelectorAll("[data-booking-edit]").forEach(button => button.addEventListener("click", () => openBookingEditor(button.dataset.bookingEdit)));
+}
+function openBookingEditor(id) {
+  const item = state.bookings.find(row => row.id === id);
+  if (!item) return;
+  const host = $("#booking-editor");
+  if (!host) return;
+  host.innerHTML = `
+    <section class="panel editor-panel"><div class="panel-head"><h2>Manage ${esc(item.reference_code)}</h2><button class="action-btn" id="close-book-editor">Close</button></div>
+    <div class="panel-body"><div class="form-grid">
+      <div><span class="subtle">CUSTOMER</span><p class="table-primary">${esc(item.customer_name)}</p><p class="subtle">${esc(item.phone)} ${item.email ? "· "+esc(item.email) : ""}</p></div>
+      <div><span class="subtle">REQUESTED SERVICE</span><p class="table-primary">${esc(item.service_name)}</p><p class="subtle">${esc(item.message || "No additional notes.")}</p></div>
+      <label class="field"><span>Appointment date</span><input id="edit-book-date" type="date" value="${esc(item.appointment_date)}"></label>
+      <label class="field"><span>Appointment time</span><input id="edit-book-time" type="time" value="${esc(item.appointment_time)}"></label>
+      <label class="field"><span>Status</span><select id="edit-book-status">${["pending","confirmed","rejected","completed","cancelled"].map(status => `<option value="${status}" ${item.status===status?"selected":""}>${nice(status)}</option>`).join("")}</select></label>
+      <label class="field"><span>Internal note · not visible to customer</span><input id="edit-book-note" maxlength="700" value="${esc(item.admin_note)}" placeholder="Add a private note"></label>
+    </div><div class="form-actions"><button class="primary-btn" id="save-booking">Save appointment</button><a class="secondary-btn" href="https://wa.me/${esc(String(item.phone).replace(/\D/g,""))}?text=${encodeURIComponent(`Hello ${item.customer_name}, regarding your SRI HASH appointment request ${item.reference_code}.`)}" target="_blank" rel="noopener">Contact on WhatsApp ↗</a></div></div></section>`;
+  $("#close-book-editor").addEventListener("click", () => host.innerHTML = "");
+  $("#save-booking").addEventListener("click", async () => {
+    try {
+      await api(`admin/bookings/${encodeURIComponent(id)}`, {method:"PATCH",body:JSON.stringify({
+        status:$("#edit-book-status").value,date:$("#edit-book-date").value,time:$("#edit-book-time").value,adminNote:$("#edit-book-note").value
+      })});
+      notify("Appointment updated.");
+      host.innerHTML = "";
+      await refreshBookings();
+      await loadData();
+    } catch(error) { notify(error.message); }
+  });
+}
+function renderProducts() {
+  return `
+    ${pageHeader("CATALOGUE MANAGEMENT","Jewellery catalogue","Add, edit, publish or hide designs. Product photos are uploaded to your private media bucket.")}
+    <section class="panel editor-panel"><h2 id="product-editor-title">Add a design</h2><form id="product-form" class="form-grid">
+      <input type="hidden" name="id">
+      <label class="field"><span>Design name *</span><input name="name" required maxlength="120" placeholder="e.g. Temple necklace set"></label>
+      <label class="field"><span>Category *</span><input name="category" required maxlength="60" placeholder="e.g. Necklaces"></label>
+      <label class="field span-two"><span>Description</span><textarea name="description" maxlength="800" placeholder="Describe this reference design…"></textarea></label>
+      <label class="field"><span>Product photo</span><select name="imageId" id="product-image"><option value="">No photo selected</option></select><small class="field-help">Upload photos in Media library first.</small></label>
+      <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
+      <label class="checkline span-two"><input name="published" type="checkbox" checked> Visible on the customer website</label>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save design</button><button class="secondary-btn" id="reset-product" type="button">Clear form</button></div>
+    </form></section>
+    <section class="panel"><div class="panel-head"><h2>All designs</h2><small>${state.products.length} records</small></div><div class="panel-body"><div class="item-list">${state.products.map(item => `
+      <div class="list-item"><div class="item-main">${item.imageUrl ? `<img class="item-thumb" src="${esc(item.imageUrl)}" alt="">` : '<div class="item-thumb">SH</div>'}<div><div class="item-title">${esc(item.name)}</div><div class="item-meta">${esc(item.category)} · ${item.published?"Published":"Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-product="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-product="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state">No designs yet.</div>'}</div></div></section>`;
+}
+async function refreshMedia() {
+  const result = await api("admin/media");
+  state.media = result.media || [];
+  const select = $("#product-image");
+  if (select) {
+    const selected = select.value;
+    select.innerHTML = '<option value="">No photo selected</option>' + state.media.filter(m => m.content_type.startsWith("image/") && m.visibility === "public").map(m => `<option value="${esc(m.id)}">${esc(m.file_name)}</option>`).join("");
+    if (selected) select.value = selected;
+  }
+}
+function bindProductForm() {
+  const form = $("#product-form");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.published = form.elements.published.checked;
+    values.sortOrder = Number(values.sortOrder || 0);
+    try {
+      if (values.id) await api(`admin/products/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});
+      else await api("admin/products",{method:"POST",body:JSON.stringify(values)});
+      await loadData(); await refreshMedia(); navigate("products"); notify("Catalogue saved.");
+    } catch(error){ notify(error.message); }
+  });
+  $("#reset-product").addEventListener("click", () => { form.reset(); form.elements.id.value=""; $("#product-editor-title").textContent="Add a design"; });
+  root.querySelectorAll("[data-edit-product]").forEach(button => button.addEventListener("click", () => {
+    const item = state.products.find(row => row.id === button.dataset.editProduct);
+    if (!item) return;
+    form.elements.id.value=item.id;form.elements.name.value=item.name;form.elements.category.value=item.category;
+    form.elements.description.value=item.description;form.elements.sortOrder.value=item.sortOrder;
+    form.elements.published.checked=item.published;form.elements.imageId.value=item.imageId || "";
+    $("#product-editor-title").textContent="Edit design";
+    form.scrollIntoView({behavior:"smooth",block:"center"});
+  }));
+  root.querySelectorAll("[data-delete-product]").forEach(button => button.addEventListener("click", async () => {
+    const item=state.products.find(row=>row.id===button.dataset.deleteProduct);
+    if(!item || !confirm(`Delete “${item.name}” from the catalogue?`)) return;
+    try {await api(`admin/products/${encodeURIComponent(item.id)}`,{method:"DELETE"});await loadData();navigate("products");notify("Design deleted.");}catch(error){notify(error.message);}
+  }));
+}
+function renderServices() {
+  return `
+    ${pageHeader("WHAT YOU OFFER","Services","Keep customer-facing services clear, current and honest.")}
+    <section class="panel editor-panel"><h2 id="service-form-title">Add a service</h2><form id="service-form" class="form-grid"><input type="hidden" name="id">
+      <label class="field"><span>Service title *</span><input name="title" required maxlength="100"></label>
+      <label class="field"><span>Icon key</span><select name="icon"><option value="gem">Gem</option><option value="layers">Layers</option><option value="wrench">Service</option><option value="package-check">Delivery</option><option value="sparkles">Sparkles</option></select></label>
+      <label class="field span-two"><span>Description</span><textarea name="description" maxlength="800"></textarea></label>
+      <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
+      <label class="checkline"><input name="published" type="checkbox" checked> Show on website</label>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save service</button><button class="secondary-btn" id="reset-service" type="button">Clear</button></div></form></section>
+    <section class="panel"><div class="panel-head"><h2>Services</h2><small>${state.services.length} records</small></div><div class="panel-body"><div class="item-list">${state.services.map(item=>`<div class="list-item"><div><div class="item-title">${esc(item.title)}</div><div class="item-meta">${esc(item.description)} · ${item.published?"Published":"Hidden"}</div></div><div class="item-actions"><button class="action-btn" data-edit-service="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-service="${esc(item.id)}">Delete</button></div></div>`).join("")||'<div class="blank-state">No services configured.</div>'}</div></div></section>`;
+}
+function bindServiceForm() {
+  const form=$("#service-form");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);
+    try{if(values.id)await api(`admin/services/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/services",{method:"POST",body:JSON.stringify(values)});await loadData();navigate("services");notify("Service saved.");}catch(error){notify(error.message);}
+  });
+  $("#reset-service").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#service-form-title").textContent="Add a service";});
+  root.querySelectorAll("[data-edit-service]").forEach(button=>button.addEventListener("click",()=>{const item=state.services.find(row=>row.id===button.dataset.editService);if(!item)return;form.elements.id.value=item.id;form.elements.title.value=item.title;form.elements.icon.value=item.icon;form.elements.description.value=item.description;form.elements.sortOrder.value=item.sortOrder;form.elements.published.checked=item.published;$("#service-form-title").textContent="Edit service";form.scrollIntoView({behavior:"smooth",block:"center"});}));
+  root.querySelectorAll("[data-delete-service]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this service?"))return;try{await api(`admin/services/${encodeURIComponent(button.dataset.deleteService)}`,{method:"DELETE"});await loadData();navigate("services");notify("Service deleted.");}catch(error){notify(error.message);}}));
+}
+function renderLocations() {
+  return `
+    ${pageHeader("WHERE CUSTOMERS CAN REACH YOU","Locations & hours","Manage your service area, address, directions, contact number and published hours.")}
+    <section class="panel editor-panel"><h2 id="location-form-title">Add a location</h2><form id="location-form" class="form-grid"><input type="hidden" name="id">
+      <label class="field"><span>Location name *</span><input name="title" required maxlength="100" placeholder="Main location / service area"></label>
+      <label class="field"><span>Contact phone</span><input name="phone" maxlength="30" placeholder="+91…"></label>
+      <label class="field span-two"><span>Full address / service area</span><textarea name="address" maxlength="300" placeholder="Enter a real address only when confirmed"></textarea></label>
+      <label class="field span-two"><span>Google Maps directions URL</span><input name="mapUrl" type="url" maxlength="500" placeholder="https://maps.google.com/…"></label>
+      <label class="field"><span>Business hours</span><input name="hours" maxlength="120" placeholder="By appointment"></label>
+      <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
+      <label class="checkline span-two"><input name="published" type="checkbox" checked> Show on website</label>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save location</button><button class="secondary-btn" id="reset-location" type="button">Clear</button></div>
+    </form></section>
+    <section class="panel"><div class="panel-head"><h2>Saved locations</h2><small>${state.locations.length} records</small></div><div class="panel-body"><div class="item-list">${state.locations.map(item=>`<div class="list-item"><div><div class="item-title">${esc(item.title)}</div><div class="item-meta">${esc(item.address)} · ${esc(item.hours)}</div></div><div class="item-actions"><button class="action-btn" data-edit-location="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-location="${esc(item.id)}">Delete</button></div></div>`).join("")||'<div class="blank-state">No locations saved.</div>'}</div></div></section>`;
+}
+function bindLocationForm() {
+  const form=$("#location-form");
+  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);try{if(values.id)await api(`admin/locations/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/locations",{method:"POST",body:JSON.stringify(values)});await loadData();navigate("locations");notify("Location saved.");}catch(error){notify(error.message);}});
+  $("#reset-location").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#location-form-title").textContent="Add a location";});
+  root.querySelectorAll("[data-edit-location]").forEach(button=>button.addEventListener("click",()=>{const item=state.locations.find(row=>row.id===button.dataset.editLocation);if(!item)return;for(const key of ["id","title","phone","address","mapUrl","hours","sortOrder"])form.elements[key].value=item[key]??"";form.elements.published.checked=item.published;$("#location-form-title").textContent="Edit location";form.scrollIntoView({behavior:"smooth",block:"center"});}));
+  root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});await loadData();navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}}));
+}
+function renderFeedback() {
+  return `
+    ${pageHeader("CUSTOMER VOICE","Private feedback inbox","Read customer comments and uploaded photos. These messages are private website feedback—not public Google reviews.")}
+    <div class="toolbar"><div class="toolbar-left"><select id="feedback-filter" class="select-small"><option value="">All feedback</option><option value="new">New</option><option value="reviewed">Reviewed</option><option value="archived">Archived</option></select></div><button id="refresh-feedback" class="action-btn">Refresh ↻</button></div>
+    <div id="feedback-list"><div class="blank-state">Loading customer feedback…</div></div>`;
+}
+async function refreshFeedback() {
+  const result=await api("admin/feedback");state.feedback=result.feedback||[];
+  const filter=$("#feedback-filter")?.value||"";const list=state.feedback.filter(item=>!filter||item.status===filter);
+  const target=$("#feedback-list");if(!target)return;
+  target.innerHTML=list.length?list.map(item=>`<article class="review-card"><div class="review-top"><div><strong>${esc(item.customer_name)}</strong><div class="table-sub">${moneyDate(item.created_at)} · ${esc(item.phone||"No phone provided")}</div></div><div><div class="review-stars">${"★".repeat(item.rating)}<span style="color:#ddd6c9">${"★".repeat(5-item.rating)}</span></div><span class="pill ${esc(item.status)}">${nice(item.status)}</span></div></div><p>${esc(item.message)}</p>${item.media?.length?`<div class="media-grid">${item.media.map(media=>`<a href="${esc(media.url)}" target="_blank" rel="noopener"><img src="${esc(media.url)}" alt="Customer feedback photo" style="width:100%;height:110px;object-fit:cover"></a>`).join("")}</div>`:""}<div class="form-actions"><select class="select-small" data-feedback-status="${esc(item.id)}"><option value="new" ${item.status==="new"?"selected":""}>New</option><option value="reviewed" ${item.status==="reviewed"?"selected":""}>Reviewed</option><option value="archived" ${item.status==="archived"?"selected":""}>Archived</option></select><a class="secondary-btn" href="https://wa.me/${esc(String(item.phone||"").replace(/\D/g,""))}" target="_blank" rel="noopener" ${item.phone?"":"hidden"}>Contact customer ↗</a><button class="action-btn danger" data-delete-feedback="${esc(item.id)}">Delete</button></div></article>`).join(""):'<div class="blank-state"><strong>No feedback in this view.</strong>New customer feedback will appear here.</div>';
+  target.querySelectorAll("[data-feedback-status]").forEach(select=>select.addEventListener("change",async()=>{try{await api(`admin/feedback/${encodeURIComponent(select.dataset.feedbackStatus)}`,{method:"PATCH",body:JSON.stringify({status:select.value})});notify("Feedback status updated.");}catch(error){notify(error.message);}}));
+  target.querySelectorAll("[data-delete-feedback]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Permanently delete this feedback and its uploaded photos?"))return;try{await api(`admin/feedback/${encodeURIComponent(button.dataset.deleteFeedback)}`,{method:"DELETE"});await refreshFeedback();notify("Feedback deleted.");}catch(error){notify(error.message);}}));
+}
+function renderMedia() {
+  return `
+    ${pageHeader("PHOTOGRAPHY & ASSETS","Media library","Upload owner-approved product photos and short videos. Images attached to customer feedback remain private.")}
+    <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. Videos up to 15 MB each. Store only photos you have permission to publish.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
+    <section class="panel"><div class="panel-head"><h2>Uploaded media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No uploaded files yet.</div>'}</div></div></section>`;
+}
+function mediaCard(media) {
+  const visual=media.content_type.startsWith("image/")?`<img src="${esc(media.url)}" alt="">`:`<video src="${esc(media.url)}" muted preload="metadata"></video>`;
+  return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB · ${esc(media.content_type)}</small><br><button class="action-btn danger" data-delete-media="${esc(media.id)}">Delete file</button></div></article>`;
+}
+async function refreshMediaGrid() {
+  const result=await api("admin/media");state.media=result.media||[];
+  const grid=$("#media-grid");if(grid){grid.innerHTML=state.media.map(mediaCard).join("")||'<div class="blank-state">No uploaded files yet.</div>';bindMediaDelete();}
+  const count=$("#media-count");if(count)count.textContent=`${state.media.length} files`;
+}
+function bindMediaDelete() {
+  root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this file? If it is used by a product, remove that reference first."))return;try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();notify("Media deleted.");}catch(error){notify(error.message);}}));
+}
+function bindMediaForm() {
+  const form=$("#media-form");
+  form.addEventListener("submit",async event=>{event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");button.disabled=true;status.textContent="Uploading…";try{const data=new FormData(form);await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete.",true);await refreshMediaGrid();await refreshMedia();}catch(error){statusMessage(status,error.message);}finally{button.disabled=false;}});
+  bindMediaDelete();
+}
+function renderGallery() {
+  const mediaOptions = state.media.filter(item => item.visibility === "public").map(item => `<option value="${esc(item.id)}">${esc(item.file_name)} · ${esc(item.content_type)}</option>`).join("");
+  return `
+    ${pageHeader("VISUAL STORYTELLING","Website gallery","Select uploaded images or short videos to display in the public gallery. Only approved public media can be added.")}
+    <section class="panel editor-panel"><h2 id="gallery-form-title">Add a gallery item</h2>
+      <form id="gallery-form" class="form-grid">
+        <input type="hidden" name="id">
+        <label class="field span-two"><span>Media file *</span><select name="mediaId" required><option value="">Choose from media library</option>${mediaOptions}</select><small class="field-help">Upload a file first in Media library if it is not listed.</small></label>
+        <label class="field"><span>Title</span><input name="title" maxlength="120" placeholder="e.g. Traditional craftsmanship"></label>
+        <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
+        <label class="field span-two"><span>Caption</span><textarea name="caption" maxlength="500" placeholder="A short, accurate caption…"></textarea></label>
+        <label class="checkline span-two"><input name="published" type="checkbox" checked> Show this item in the public website gallery</label>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save gallery item</button><button class="secondary-btn" id="reset-gallery" type="button">Clear form</button></div>
+      </form>
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Gallery items</h2><small>${state.gallery.length} records</small></div><div class="panel-body"><div class="item-list">
+      ${state.gallery.map(item => `<div class="list-item"><div class="item-main">${item.contentType.startsWith("image/") ? `<img class="item-thumb" src="${esc(item.url)}" alt="">` : '<div class="item-thumb">▶</div>'}<div><div class="item-title">${esc(item.title || item.fileName)}</div><div class="item-meta">${esc(item.caption || item.fileName)} · ${item.published ? "Published" : "Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-gallery="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-gallery="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state">No gallery items yet. Upload a photo or video, then add it here.</div>'}
+    </div></div></section>`;
+}
+async function refreshGallery() {
+  const result = await api("admin/gallery");
+  state.gallery = result.gallery || [];
+}
+function bindGalleryForm() {
+  const form = $("#gallery-form");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form).entries());
+    values.published = form.elements.published.checked;
+    values.sortOrder = Number(values.sortOrder || 0);
+    try {
+      if (values.id) await api(`admin/gallery/${encodeURIComponent(values.id)}`, {method:"PUT", body:JSON.stringify(values)});
+      else await api("admin/gallery", {method:"POST", body:JSON.stringify(values)});
+      await refreshGallery();
+      navigate("gallery");
+      notify("Gallery item saved.");
+    } catch (error) {
+      notify(error.message);
+    }
+  });
+  $("#reset-gallery").addEventListener("click", () => {
+    form.reset();
+    form.elements.id.value = "";
+    $("#gallery-form-title").textContent = "Add a gallery item";
+  });
+  root.querySelectorAll("[data-edit-gallery]").forEach(button => button.addEventListener("click", () => {
+    const item = state.gallery.find(row => row.id === button.dataset.editGallery);
+    if (!item) return;
+    form.elements.id.value = item.id;
+    form.elements.mediaId.value = item.mediaId;
+    form.elements.title.value = item.title || "";
+    form.elements.caption.value = item.caption || "";
+    form.elements.sortOrder.value = item.sortOrder;
+    form.elements.published.checked = item.published;
+    $("#gallery-form-title").textContent = "Edit gallery item";
+    form.scrollIntoView({behavior:"smooth",block:"center"});
+  }));
+  root.querySelectorAll("[data-delete-gallery]").forEach(button => button.addEventListener("click", async () => {
+    const item = state.gallery.find(row => row.id === button.dataset.deleteGallery);
+    if (!item || !confirm("Remove this item from the website gallery? The uploaded media file will remain in the media library.")) return;
+    try {
+      await api(`admin/gallery/${encodeURIComponent(item.id)}`, {method:"DELETE"});
+      await refreshGallery();
+      navigate("gallery");
+      notify("Gallery item removed.");
+    } catch (error) {
+      notify(error.message);
+    }
+  }));
+}
+function renderSettings() {
+  const p=state.profile||{};
+  const fields=[
+    ["businessName","Public business name",p.businessName,"text"],["tagline","Tagline",p.tagline,"text"],["primaryPhone","Primary contact number",p.primaryPhone,"tel"],
+    ["secondaryPhone","Alternate contact number",p.secondaryPhone,"tel"],["whatsappNumber","WhatsApp number · include country code",p.whatsappNumber,"tel"],["email","Business email",p.email,"email"],
+    ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
+    ["googleReviewUrl","Google review request link",p.googleReviewUrl,"url"],["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
+    ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
+    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"],["goldRate24k999","Public 24K / 999 rate per gram (₹)",p.goldRate24k999,"number"],["goldRateUpdatedAt","Rate last checked date",p.goldRateUpdatedAt,"date"]
+  ];
+  return `
+    ${pageHeader("BUSINESS INFORMATION","Business profile","Update public contact details and keep future registration details privately until you are ready to publish them.")}
+    <div class="notice warning">Only enter a registered legal name or GSTIN after the business is officially registered and the details have been verified. Do not invent a GST number. Keep the public GST toggle off until you are ready to display the verified details.</div>
+    <section class="panel editor-panel"><form id="settings-form" class="form-grid">
+      ${fields.map(([key,label,value,type])=>`<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}" maxlength="500" value="${esc(value||"")}"></label>`).join("")}
+      <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800">${esc(p.description)}</textarea></label>
+      <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240">${esc(p.hallmarkDisclosure)}</textarea></label>
+      <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800">${esc(p.privacyNotice)}</textarea></label>
+      <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate</label>
+      <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
+      <label class="checkline span-two"><input name="publicGoldEstimatorEnabled" type="checkbox" ${p.publicGoldEstimatorEnabled?"checked":""}> Publish the 24K / 999 reference rate to the customer gold estimator</label>
+      <div class="notice warning span-two">Do not enable GST unless the business is registered and the details are verified. The public rate is not a live market feed: update it manually and include the date it was checked.</div>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save business profile</button><span class="subtle">Changes appear on the public website.</span></div>
+    </form></section>`;
+}
+function bindSettingsForm() {
+  const form=$("#settings-form");
+  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.gstinPublic=form.elements.gstinPublic.checked;values.gstRegistered=form.elements.gstRegistered.checked;values.publicGoldEstimatorEnabled=form.elements.publicGoldEstimatorEnabled.checked;try{const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});state.profile=result.profile;notify("Business profile updated.");}catch(error){notify(error.message);}});
+}
+function renderReviews() {
+  return pageHeader("REPUTATION","Google reviews","Review imported Google feedback, see the public Google review link clicks and refresh the connected Business Profile.")+
+    '<div class="stat-grid"><article class="stat-card"><div class="stat-label">Google review link clicks</div><div class="stat-value" id="review-click-count">—</div><div class="stat-foot">Clicks through this website only</div></article><article class="stat-card"><div class="stat-label">Google reviews on profile</div><div class="stat-value" id="synced-review-count">—</div><div class="stat-foot">Total reported by Google, when connected</div></article><article class="stat-card"><div class="stat-label">Average Google rating</div><div class="stat-value" id="google-average-rating">—</div><div class="stat-foot">Google Business Profile rating</div></article></div>'+
+    '<div class="notice warning">A click on “Write a Google review” does not prove a review was submitted. Google does not return that completion event to this website. Google only exposes the public reviewer profile data they share; anonymous reviewers remain anonymous and private contact details are not supplied.</div>'+
+    '<section class="panel editor-panel"><div class="panel-head"><div><h2>Google Business Profile connection</h2><small id="google-sync-status">Checking connection status…</small></div><button class="primary-btn" id="sync-google-reviews" type="button">Sync Google reviews ↻</button></div><p class="subtle" id="google-sync-note">Review sync requires a verified location, Google API access and owner-authorised OAuth credentials.</p><div class="form-actions"><a class="secondary-btn" href="https://business.google.com/" target="_blank" rel="noopener">Open Google Business Profile ↗</a><a class="secondary-btn" href="https://developers.google.com/my-business/content/prereqs" target="_blank" rel="noopener">Google API access requirements ↗</a></div></section>'+
+    '<section class="panel"><div class="panel-head"><div><h2>Imported Google reviews</h2><small id="google-last-sync">Not synced yet</small></div></div><div class="panel-body" id="google-review-list"><div class="blank-state">Loading saved Google reviews…</div></div></section>';
+}
+function googlePhotoUrl(value) {
+  try { const parsed=new URL(String(value||"")); return parsed.protocol==="https:"?parsed.href:""; } catch { return ""; }
+}
+async function refreshReviews(sync=false) {
+  const result=await api("admin/reviews"+(sync?"?sync=true":""));
+  $("#review-click-count").textContent=Number(result.reviewLinkClicks||0).toLocaleString("en-IN");
+  const cachedReviewCount=Number(result.reviews?.length||0);
+  $("#synced-review-count").textContent=result.connected&&result.totalReviewCount!==null&&result.totalReviewCount!==undefined?Number(result.totalReviewCount).toLocaleString("en-IN"):cachedReviewCount?cachedReviewCount.toLocaleString("en-IN")+" cached":"—";
+  $("#google-average-rating").textContent=result.averageRating!==null&&result.averageRating!==undefined?Number(result.averageRating).toFixed(1)+" / 5":"—";
+  $("#google-sync-status").textContent=result.connected?"Connected · verified Google Business Profile":result.configured?"Credentials present · connection not yet verified":"Not connected";
+  $("#google-sync-note").textContent=result.connectionNote||"No connection details are available.";
+  $("#google-last-sync").textContent=result.syncedAt?"Last synced "+moneyDate(result.syncedAt):"Not synced yet";
+  const target=$("#google-review-list");
+  const reviews=result.reviews||[];
+  target.innerHTML=reviews.length?reviews.map(review=>{
+    let media=[];
+    try { media=JSON.parse(review.media_json||"[]"); } catch {}
+    const avatar=googlePhotoUrl(review.reviewer_photo_url);
+    const avatarHtml=avatar?'<img class="google-review-avatar" src="'+esc(avatar)+'" alt="" loading="lazy">':'<span class="google-review-avatar fallback">G</span>';
+    const mediaHtml=media.map(item=>{
+      const photo=googlePhotoUrl(item.thumbnailUrl),video=googlePhotoUrl(item.videoUrl);
+      if(!photo&&!video)return "";
+      return '<a class="google-review-media" href="'+esc(video||photo)+'" target="_blank" rel="noopener">'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(item.thumbnailLabel||"Google review media")+'" loading="lazy">':'<span>Open review video ↗</span>')+'</a>';
+    }).join("");
+    return '<article class="review-card google-review-card"><div class="review-top"><div class="google-review-author">'+avatarHtml+'<div><strong>'+esc(review.reviewer_name||"Google user")+'</strong><small>'+moneyDate(review.created_at)+'</small></div></div><span class="review-stars">'+("★".repeat(Number(review.rating)||0))+("☆".repeat(5-(Number(review.rating)||0)))+'</span></div><p>'+esc(review.comment||"Rating only — no written comment.")+'</p>'+(mediaHtml?'<div class="google-review-media-list">'+mediaHtml+'</div>':"")+(review.reply?'<div class="google-review-reply"><strong>Business reply</strong><p>'+esc(review.reply)+'</p></div>':"")+'</article>';
+  }).join(""):'<div class="blank-state"><strong>No Google reviews imported yet.</strong><p>'+esc(result.connectionNote||"Connect and sync a verified Business Profile to import real reviews.")+'</p></div>';
+  const button=$("#sync-google-reviews");
+  if(button)button.onclick=async()=>{
+    button.disabled=true;button.textContent="Syncing…";
+    try { await refreshReviews(true); }
+    catch(error) { notify(error.message); }
+    finally { button.disabled=false;button.textContent="Sync Google reviews ↻"; }
+  };
+}
+function renderAnalytics() {
+  return `
+    ${pageHeader("SITE PERFORMANCE","Website reports","A practical summary of browsing activity, popular catalogue items and customer actions.")}
+    <div class="notice">Reports are collected by this website after visitor consent. Totals count opt-in browser sessions, not verified unique people. They are first-party measurements, not Google Analytics.</div>
+    <section class="panel"><div class="panel-head"><h2>Daily website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list" id="daily-bars"><div class="blank-state">Loading report…</div></div></div></section>
+    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Catalogue performance</h2><small>Product enquiry clicks</small></div><div class="table-wrap"><table><thead><tr><th>Design</th><th>Category</th><th>Enquiry clicks</th></tr></thead><tbody id="product-report"></tbody></table></div></section>
+    <section class="panel" style="margin-top:15px"><div class="panel-head"><h2>Customer actions</h2></div><div class="panel-body"><div class="bar-list" id="event-bars"></div></div></section>`;
+}
+async function refreshAnalytics() {
+  const data=await api("admin/analytics");
+  const daily=$("#daily-bars");
+  const max=Math.max(...data.daily.map(row=>Number(row.views)),1);
+  daily.innerHTML=data.daily.length?data.daily.map(row=>`<div class="bar-row"><span>${moneyDate(row.day)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(row.views)/max*100))}%"></div></div><strong>${row.views}</strong></div>`).join(""):'<p class="subtle">No page views yet. Activity will appear as customers browse the website.</p>';
+  $("#product-report").innerHTML=data.products?.length?data.products.map(row=>`<tr><td>${esc(row.name)}</td><td>${esc(row.category)}</td><td>${row.views}</td></tr>`).join(""):'<tr><td colspan="3">No catalogue views yet.</td></tr>';
+  $("#event-bars").innerHTML=data.events?.length?data.events.map(row=>`<div class="bar-row"><span>${nice(row.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(row.total)/Math.max(...data.events.map(e=>Number(e.total)),1)*100))}%"></div></div><strong>${row.total}</strong></div>`).join(""):'<p class="subtle">No customer actions recorded yet.</p>';
+}
+async function renderPage() {
+  const title=NAV.find(item=>item[0]===state.page)?.[1]||"Overview";
+  $("#current-page-title").textContent=title;
+  const content=$("#page-content");
+  try {
+    if(state.page==="dashboard") content.innerHTML=renderDashboard();
+    if(state.page==="bookings") { content.innerHTML=renderBookings()+"<div id=\"booking-editor\"></div>";$("#booking-filter").addEventListener("change",refreshBookings);$("#refresh-bookings").addEventListener("click",refreshBookings);await refreshBookings(); }
+    if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
+    if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
+    if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
+    if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
+    if(state.page==="feedback") { content.innerHTML=renderFeedback();$("#feedback-filter").addEventListener("change",refreshFeedback);$("#refresh-feedback").addEventListener("click",refreshFeedback);await refreshFeedback(); }
+    if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
+    if(state.page==="gold") { content.innerHTML=await window.SriHashGoldDesk.render();window.SriHashGoldDesk.bind(); }
+    if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
+    if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
+    if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }
+    content.querySelectorAll("[data-open-bookings]").forEach(button=>button.addEventListener("click",()=>navigate("bookings")));
+  } catch(error) {
+    content.innerHTML=`<div class="notice warning">${esc(error.message)}</div><button class="secondary-btn" id="retry-page">Try again</button>`;
+    $("#retry-page").addEventListener("click",renderPage);
+  }
+}
+async function logout() {
+  try { await api("admin/logout",{method:"POST",body:"{}"}); } catch {}
+  state.admin=null;
+  renderAuth("login","You have signed out.");
+}
+document.addEventListener("DOMContentLoaded",async()=>{
+  try { const session=await api("admin/session");state.admin=session.admin;await loadData();shell();renderPage(); }
+  catch { renderAuth(); }
+});

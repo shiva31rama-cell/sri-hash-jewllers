@@ -1,82 +1,115 @@
-# Sri Hash Jewellers — Product and UI Audit
+# Sri Hash Jewellers — Product, Code and Implementation Audit
 
-Date: 2026-12-06
+**Audit date:** 6 December 2026  
+**Source of truth:** `main`  
+**Implementation rule:** all project work and documentation are committed directly to `main`; do not create additional branches.
 
-This audit is the working reference for implementation directly on `main`. Do not create feature or development branches for this project unless the repository owner explicitly changes this instruction.
+## 1. Actual baseline before this implementation
 
-## Product research
+The `main` branch initially contained only a static customer page, a JavaScript catalogue array and a disabled gold-rate configuration placeholder. Its README explicitly stated that there was no database-backed product system, API, owner portal, customer data store or order-management backend.
 
-Reference applications reviewed for product patterns (not for copying brand assets or exact screens):
+The earlier project notes described a more complete application, but that implementation was on other repository refs—not in the then-current `main`. This audit keeps that distinction explicit.
 
-- Tanishq Jewellery Shopping: https://play.google.com/store/apps/details?id=com.titancompany.tanishqapp
-  - Category-led catalogue, gold-rate utility, store discovery and appointments.
-- CaratLane: https://play.google.com/store/apps/details?id=com.caratlane.android
-  - Product discovery, favourites, recently browsed designs and store availability.
-- Malabar Gold & Diamonds: https://play.google.com/store/apps/details?id=malabargold.qburst.com.malabargold
-  - Customer service, account access and online-to-store support.
+## 2. Reviewed application source now consolidated into main
 
-## Existing architecture reviewed
+- Customer site: `site/index.html`, `site/assets/site.css`, `site/assets/site.js`.
+- Owner portal: `site/admin/index.html`, `site/admin/admin.css`, `site/admin/admin.js`, `site/admin/gold-desk.js`.
+- Pages Functions API: `functions/api/[[path]].js`.
+- Shared helpers: `functions/_lib/auth.js`, `functions/_lib/http.js`, `functions/_lib/gold.mjs`.
+- D1 schema: `migrations/0001_initial.sql` through `0005_gold_bill_media.sql`.
+- Tests and CI: `scripts/gold-calculation.test.mjs`, `.github/workflows/validate.yml`.
 
-- Customer frontend: static HTML, CSS and JavaScript in `site/`.
-- Owner portal: separate interface in `site/admin/`.
-- Backend: Cloudflare Pages Functions in `functions/`.
-- Database: Cloudflare D1 with migrations for products, appointments, media metadata, gold bills and bill-photo relations.
-- Owner authentication already exists and is separate from customer authentication.
-- Customer accounts and customer-specific API/session handling are not yet implemented.
-- Media upload/retrieval depends on the Cloudflare R2 `MEDIA` binding; those features will not work until a storage provider is configured.
-- Existing automated checks cover JavaScript syntax, gold calculation tests and SQL migrations. They do not yet prove browser workflows or responsive behaviour on physical devices.
-- Current customer site is a long single-page layout and needs a more compact information architecture.
-- Current brand SVG is a newly drawn SH mark, not a faithful conversion of the original business logo. Use the approved wordmark/logo asset when supplied; do not invent additional brand imagery.
-- Verify the local D1 ID and deployment configuration before deployment; never commit secrets.
+This is a real application-code consolidation, not a claim that providers are configured or that the live deployment has been verified.
 
-## Design requirements
+## 3. Reference product patterns
 
-### Customer application
-- Browsing remains available without signing in.
-- Optional customer Google sign-in.
-- Compact, predictable navigation; catalogue, search, categories and product details are primary.
-- Appointments, gold-rate/estimator, services and store/contact are clear separate destinations.
-- No unnecessary gestures, decorative images, excessive animation or long scrolling.
-- Consistent professional typography, spacing, accessible controls and light/dark themes.
+The prior high-level pattern review used public Google Play listings for:
 
-### Owner application
-- Separate owner workspace and login.
-- Server-side authorization on every admin API; hiding controls in the browser is not security.
-- Organise modules around Overview, Customers, Catalogue, Billing and Business/Reports.
-- Compact tables, clear filters, concise forms and responsive detail views.
-- Customer authentication must never grant owner privileges.
+- Tanishq Jewellery Shopping — category-led discovery, rate utility, store discovery and appointments.
+- CaratLane — catalogue discovery, favourites/recently-browsed patterns and store availability.
+- Malabar Gold & Diamonds — customer service and online-to-store support.
 
-### Responsive test widths
-Test at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels, plus phone/tablet landscape:
-- No unintended horizontal overflow.
-- No clipped controls, overlapping navigation or inaccessible dialogs.
-- Comfortable touch targets and keyboard focus.
-- Tables adapt to cards or a deliberate contained scroll region.
-- Respect reduced-motion preferences.
+This was a review of public listing descriptions and product patterns, not full app installation/usability testing. Do not copy third-party brand assets or exact screens.
 
-## Authentication and storage architecture
+## 4. Implemented functional scope
 
-- Firebase Authentication can provide optional customer Google sign-in after the Google provider is enabled in Firebase Console.
-- Cloudflare Pages Functions must verify Firebase ID tokens server-side. Never trust an email or role sent by the browser.
-- Store customer application records in D1 and associate them with the verified Firebase UID.
-- Keep the existing owner authentication system separate.
-- Firebase Storage is not enabled. New Firebase Storage buckets require Blaze billing; do not claim it is a free replacement for R2.
-- Keep Cloudflare Pages, Functions and D1. Select image/file storage only after billing, access control and private bill-image handling are verified.
+### Customer-facing
 
-## Required implementation order
+- D1-backed public profile, catalogue, services, locations and gallery endpoints.
+- Catalogue filtering and search in the customer interface.
+- Appointment requests with a unique reference and pending status until owner confirmation.
+- Private website feedback.
+- Optional first-party analytics after visitor consent.
+- Optional customer gold estimator using an owner-entered and dated reference rate.
 
-1. Audit routes, APIs, forms, schemas, authorization and current test coverage.
-2. Establish a shared design system and compact responsive customer information architecture.
-3. Implement optional customer Google sign-in with server-side token verification; preserve owner login separately.
-4. Add customer-owned data endpoints only after authorization and schema review.
-5. Select and integrate an approved file-storage provider; preserve private bill-image access.
-6. Add focused tests for token verification, role separation, API authorization, forms and migrations.
-7. Run CI, local Pages/D1 integration checks and browser viewport tests.
-8. Review each change before deployment. All commits for this work are to be made directly on `main`, as explicitly requested by the repository owner.
+### Owner-facing
 
-## Blockers
+- One-time first-owner setup and password login.
+- Dashboard and first-party analytics.
+- Appointment review/status management, with a database uniqueness rule for confirmed time slots.
+- Catalogue, services, locations, gallery and media metadata management.
+- Private feedback moderation.
+- Business profile settings.
+- Gold calculation desk, bill snapshots, CSV export and print/PDF output.
+- Optional Google Business Profile review import after owner-authorised API setup.
 
-- Need the original high-quality Sri Hash logo/wordmark for accurate brand implementation.
-- Firebase Google sign-in provider must be enabled by the Firebase project owner.
-- R2 is not configured; media endpoints remain unavailable until storage is configured.
-- Current CI is not a substitute for browser and device testing.
+## 5. Security and data handling
+
+Code-reviewed safeguards include:
+
+- Owner API routes are gated through server-side `requireAdmin`.
+- Admin passwords are derived with PBKDF2-HMAC-SHA-256 (310,000 iterations in the reviewed implementation).
+- Owner sessions are HMAC-signed and sent in an HttpOnly, Secure, SameSite=Strict cookie with a 12-hour expiry.
+- Each owner API request checks the active admin record in D1.
+- Public booking and feedback submissions have input validation and IP-hash-based rate limits.
+- Private media retrieval checks for an owner session.
+- Gold-bill totals are recalculated on the server.
+- Customer analytics are opt-in.
+
+This is a source review, not a penetration test or independent security certification. Production secrets, Cloudflare access rules and live bindings still need to be checked.
+
+## 6. Provider and asset state
+
+| Area | Code state | Required follow-up |
+|---|---|---|
+| Pages / Functions | Included | Verify Pages project, routes, secrets and deployment |
+| D1 | Binding and migrations included | Verify configured database ID and migration state |
+| R2 | API supports `MEDIA`; binding intentionally not activated | Create/attach intended bucket and test public/private access |
+| Firebase customer sign-in | Not integrated | Enable chosen Auth provider, then implement server-side ID-token verification |
+| Customer accounts | Not implemented | Add after identity and data-retention design is agreed |
+| Google reviews | Optional integration code | Owner-authorised Google API/OAuth credentials |
+| Original logo and approved product photos | Not included in available repository files | Add owner-approved assets; do not imply reference records are live inventory |
+| Payments / checkout | Not implemented | Outside current scope |
+
+Firebase Authentication and Firebase Storage are separate products. Firebase is planned for optional customer identity; Cloudflare R2 is the proposed file store. No billing-plan change or storage-provider setup is part of this implementation.
+
+## 7. Corrections made in this consolidation
+
+- Brought the reviewed application source into `main` rather than asking the user to switch branches.
+- Corrected documentation so it identifies `main` as the working source of truth.
+- Removed the R2 binding from Wrangler until the bucket is created and verified.
+- Kept the D1 binding explicit without committing secrets.
+- Made health reporting check D1 and disclose whether media storage is configured.
+- Made upload, media retrieval and media deletion paths return a clear `MEDIA_NOT_CONFIGURED` response when R2 is absent.
+- Included the multi-photo gold-bill relation when checking whether media is still referenced.
+- Added real-calendar-date validation to owner appointment updates.
+- Removed the generated SH emblem from active UI branding; the business name is shown as a text wordmark until the original logo is supplied.
+
+## 8. Validation limits
+
+The repository CI is configured to check JavaScript syntax, run gold calculation unit tests and apply all SQL migrations to a temporary SQLite database.
+
+Those checks do not prove that production bindings/secrets work, R2 uploads work, Firebase sign-in works, Google review import works, or all browser flows pass. Responsive CSS exists, but manual validation is still required at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels and in phone/tablet landscape. Keyboard, reduced-motion and accessibility checks remain release tasks.
+
+## 9. Release sequence
+
+1. Review the consolidated `main` code and CI result.
+2. Verify D1 binding and migration state without resetting the existing database.
+3. Configure owner secrets and complete one-time owner setup.
+4. Test customer and owner workflows locally with D1.
+5. Add the original logo and approved product photographs.
+6. Configure R2 and test public assets versus private feedback/bill attachments.
+7. Implement optional Firebase customer sign-in with server-side token verification; keep the owner role independent.
+8. Complete browser, accessibility, responsive, privacy and security testing before production deployment.
+
+Do not enable billing, upload private business/customer files or deploy until the relevant resource, privacy and access-control checks are complete.

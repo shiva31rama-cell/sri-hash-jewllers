@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars for local testing.
+# Never commit a real .dev.vars file or real secret values.
+SESSION_SECRET=replace-with-a-long-random-secret
+ADMIN_SETUP_TOKEN=replace-with-a-separate-one-time-setup-token
+LOGIN_RATE_SALT=another-random-value

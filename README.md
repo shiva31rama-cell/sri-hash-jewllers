@@ -1,89 +1,115 @@
-# SRI HASH Jewellers — Customer Enquiry Website
+# SRI HASH Jewellers
 
-A mobile-first static jewellery showcase and enquiry website for SRI HASH Jewellers, serving customers in Bhimavaram.
+A customer-facing jewellery website and private owner workspace for SRI HASH Jewellers, Bhimavaram. The application uses Cloudflare Pages, Pages Functions and Cloudflare D1. There is no frontend build step.
 
-The site lets visitors browse reference jewellery designs, filter the catalogue by category, and prepare custom-design or product enquiries through WhatsApp.
+**The working branch is `main`.** Project reviews, implementation and documentation are committed directly to `main`; do not create additional development branches for this work.
 
-> **Project status:** Static frontend website. It does not currently include a product database, admin dashboard, shopping cart, payment gateway, order-management backend, or live gold-rate provider. Catalogue images are reference/design imagery; product-specific price, purity, weight, and availability must be confirmed directly with the business.
+## Customer website
 
-## Current features
+- Responsive storefront and catalogue with category filters and design search.
+- Business profile, services, service-area information and public gallery.
+- Gold-value estimator and educational purity information. A published rate is an owner-entered reference value, not a live market feed.
+- Appointment requests with a unique reference and a pending status until the owner confirms them.
+- Private website feedback form.
+- Direct contact options and optional first-party analytics enabled only after visitor consent.
+- Browsing and appointment/feedback enquiries do not require a customer account.
 
-- Responsive landing page and mobile navigation
-- Jewellery catalogue rendered from a central JavaScript data array
-- Category filters for necklace, pendant, bridal, earrings, bangle, bracelet, ring, silver, and chain designs
-- Custom jewellery enquiry form
-- Product-specific WhatsApp enquiry links
-- Direct call, email, and WhatsApp contact links
-- Central configuration file for optional gold-rate display
-- Static asset organisation for brand and jewellery imagery
+Catalogue records are reference designs. They are not evidence of live stock, current price, weight, purity, hallmark status or availability. Use owner-approved descriptions and photographs before representing the catalogue as current inventory.
 
-## Technology
+## Private owner workspace
 
-- HTML5
-- CSS3
-- Vanilla JavaScript
-- Static hosting compatible with Cloudflare Pages
+Open `/admin/`. The workspace includes overview/analytics, appointment management, catalogue, gallery, services, locations, customer feedback, business settings, a gold desk and optional Google review import.
 
-No frontend framework or server-side runtime is required for the current site.
+All `/api/admin/*` routes require a valid owner session. Customer browsing and future customer sign-in must never grant owner privileges.
 
-## Repository structure
+## Architecture and current provider state
 
-```text
-sri-hash-jewllers/
-├── site/
-│   ├── index.html           # Main page and responsive styles
-│   ├── app.js               # Catalogue rendering and enquiry interactions
-│   ├── _headers             # Static-host response headers
-│   ├── config/
-│   │   └── gold-rate.js     # Optional gold-rate configuration
-│   ├── assets/
-│   │   ├── README.md        # Asset naming and upload conventions
-│   │   ├── brand/
-│   │   └── jewellery/
-│   └── README.md
-└── README.md
-```
+| Component | Role | State in this implementation |
+|---|---|---|
+| Cloudflare Pages | Hosts `site/` and Pages Functions | Code prepared; deployment not performed here |
+| Pages Functions | API and server-side validation | Included |
+| Cloudflare D1 | Business records, bookings, feedback metadata, analytics and bills | `DB` binding configured in Wrangler; verify target before deployment |
+| Cloudflare R2 | Public media and private attachments | **Not connected in this phase** |
+| Firebase Authentication | Future optional customer Google sign-in | **Not integrated yet** |
+| Firebase Storage | Not part of the chosen current storage design | Do not enable as a substitute without reviewing Blaze billing and access rules |
 
-## Run locally
+The owner login is separate from the planned customer identity provider. When Firebase Authentication is added, Pages Functions must verify Firebase ID tokens server-side. A customer identity must never be treated as an owner role.
 
-Open `site/index.html` in a browser, or serve the `site/` folder with a local static server.
+The API detects when the R2 `MEDIA` binding is absent. Upload and file-retrieval operations return a clear `MEDIA_NOT_CONFIGURED` response. Other D1-backed flows can run without media storage. This change does not create a bucket, alter Firebase settings, upgrade a billing plan or deploy the application.
 
-For example, with Python:
+## Cloudflare configuration
+
+Wrangler configuration specifies Pages output `site`, D1 binding `DB`, and database name `sri-hash-jewellers`. The R2 binding is intentionally omitted until the bucket is created and verified.
+
+Before running migrations or deploying, compare the D1 ID in `wrangler.toml` with the intended database in the Cloudflare dashboard. Do not reset or recreate the existing production database.
+
+### Required Pages secrets
+
+Set these only in Cloudflare Pages project settings:
+
+- `SESSION_SECRET`: long random secret used to sign owner sessions.
+- `ADMIN_SETUP_TOKEN`: one-time token for creating the first owner account.
+- `LOGIN_RATE_SALT`: optional independent salt for hashing source IPs in rate-limit records.
+- Google Business Profile OAuth secrets are optional and required only for the review-import feature.
+
+Never commit or paste secret values into public source files. After first-owner setup, remove the setup token from the production environment.
+
+## Local development
+
+Use a current Node.js LTS release.
+
+1. Copy `.dev.vars.example` to `.dev.vars` and fill it with local-only values.
+2. Confirm that the D1 binding points to the intended local/remote database.
+3. Check migration status before applying anything:
+   ```bash
+   npx wrangler d1 migrations list sri-hash-jewellers
+   npx wrangler d1 migrations apply sri-hash-jewellers --local
+   ```
+4. Start Pages locally:
+   ```bash
+   npx wrangler pages dev site
+   ```
+
+Do not use `wrangler deploy` for this Pages project; that command targets Workers. After confirming the actual Pages project name, bindings and secrets, a Pages deployment can use:
 
 ```bash
-python -m http.server 8000 --directory site
+npx wrangler pages deploy site --project-name=sri-hash-jewellers --branch=main
 ```
 
-Then open `http://localhost:8000`.
+No production deployment is part of this code update.
 
-## Deploy as a static site
+## Database and testing
 
-For Cloudflare Pages or another static host:
+SQL migrations are in `migrations/`. They create the profile, reference catalogue, appointments, feedback, analytics, media metadata and gold-billing records. The current migration set includes the multi-photo gold-bill relation.
 
-- Repository: this repository
-- Build command: none
-- Output / publish directory: `site`
+A previous setup session reported that migrations `0001` through `0005` were applied to remote D1. Re-check the migration list before applying anything again.
 
-Deploy the contents of `site/` as the web root so paths such as `assets/brand/` and `assets/jewellery/` resolve correctly.
+Run the gold-calculation tests with:
 
-## Catalogue and business-data rules
+```bash
+node --test scripts/gold-calculation.test.mjs
+```
 
-- Keep catalogue entries in `site/app.js`.
-- Upload approved assets under `site/assets/` and preserve the documented filenames.
-- Replace reference imagery with owner-approved product photographs before treating the site as a live catalogue.
-- Never invent or imply a price, gold purity, product weight, stock status, hallmark, or delivery commitment.
-- Confirm phone numbers, business hours, email, and all customer-facing details with the owner before release.
-- Gold-rate data must come from a verified provider and display its source and update time.
+GitHub Actions checks JavaScript syntax, runs gold-calculation tests and applies SQL migrations to an isolated SQLite database. Those checks do not replace manual browser, accessibility, device or production integration testing.
 
-## Backend work not yet included
+## Release boundaries
 
-A future production version would need a secure backend for product management, confirmed pricing and inventory, enquiry storage, order status, and any customer/admin accounts. Provider secrets must remain server-side; do not put them in browser JavaScript.
+- The original high-resolution Sri Hash logo/wordmark is not present in the repository files available for this implementation. The UI therefore uses the business name as text and does not substitute an invented logo.
+- Owner-approved product photographs are not present. Reference catalogue records must not be represented as verified stock.
+- Customer Google sign-in and customer accounts are not implemented yet. Customer browsing and enquiry remain available without sign-in.
+- R2 is not configured; product/gallery uploads, feedback-photo attachments and gold-bill photo uploads remain unavailable until the bucket and binding are tested.
+- Google review import needs owner-authorised Google API access and OAuth secrets.
+- No online payment, checkout, POS, inventory accounting or automated SMS/email sending is included.
+- Appointment requests remain pending until the owner contacts the customer and confirms the appointment.
+- The gold desk calculates from entered assumptions. It is not a purity test, hallmark verification, assay report or tax opinion. Have a qualified tax adviser verify registration, HSN, tax treatment and invoice particulars before issuing a tax invoice.
+- Confirm every public phone number, email address, business hour, service description and service-area claim with the owner before launch.
 
-## Suggested release checklist
+## Privacy and security
 
-- Owner-approved brand logo and product images uploaded
-- All catalogue names and categories reviewed
-- Contact links tested on mobile
-- WhatsApp enquiry text verified
-- Static-host paths and headers checked after deployment
-- Accessibility, keyboard navigation, and form validation reviewed
+- Owner sessions use a signed HttpOnly, Secure, SameSite=Strict cookie and are checked against the active admin record.
+- Passwords use PBKDF2-HMAC-SHA-256.
+- Admin routes require the owner session; public endpoints expose only public data.
+- Public booking and feedback submissions have server-side validation and rate limits.
+- Private feedback and bill media require owner authorisation when storage is enabled.
+- Analytics are opt-in and use approximate browser-session identifiers, not verified people.
+- Do not collect payment card details, UPI PINs or government identity documents through this website.
