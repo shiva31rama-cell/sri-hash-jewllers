@@ -99,10 +99,12 @@ Firebase Authentication and Firebase Storage are separate products. Firebase is 
 
 The repository now has two GitHub Actions workflows:
 
-- JavaScript syntax, gold-calculation unit tests and SQL migrations against a temporary SQLite database.
+- JavaScript syntax, gold-calculation unit tests, API route/security regression tests, and SQL migrations against a temporary SQLite database.
 - Chromium responsive browser smoke tests for the customer storefront and owner portal.
 
-The responsive tests use deterministic API fixtures with a local static server. They validate front-end rendering and selected interactions, not live D1/API integration, production bindings or secrets, owner authentication security, R2 uploads, Firebase sign-in, Google review import or payment flows.
+The API regression tests execute the actual Pages Function handler with a D1 test double. They cover cross-origin rejection, unauthenticated admin access, malformed JSON and required-field validation, booking creation, booking rate limiting, feedback rating validation, public-profile privacy, and signed-owner catalogue creation. They do not connect to the deployed D1 database.
+
+The responsive tests use deterministic API fixtures with a local static server. They validate front-end rendering and selected interactions, not live D1/API integration, production bindings or secrets, R2 uploads, Firebase sign-in, Google review import or payment flows.
 
 The current browser pass covers portrait viewport widths only. Physical phones/tablets, phone/tablet landscape, keyboard-only navigation, screen-reader behavior, reduced-motion behavior and full accessibility audits remain release tasks.
 
