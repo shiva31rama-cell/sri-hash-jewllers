@@ -128,9 +128,9 @@ test("valid booking creates a pending request without collecting payment", async
   const insert = db.writes.find(item => item.sql.startsWith("INSERT INTO bookings"));
   assert.ok(insert, "booking row should be inserted");
   assert.equal(insert.values[2], "Test Customer");
-  assert.equal(insert.values[10], "2099-01-15");
-  assert.equal(insert.values[11], "11:30");
-  assert.equal(insert.values[12], "Please discuss a custom design.");
+  assert.equal(insert.values[7], "2099-01-15");
+  assert.equal(insert.values[8], "11:30");
+  assert.equal(insert.values[9], "Please discuss a custom design.");
   assert.match(payload.message, /No payment has been collected/);
 });
 
