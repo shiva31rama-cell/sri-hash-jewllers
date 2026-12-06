@@ -1,13 +1,13 @@
 # Customer website
 
-The public website is served from this folder by Cloudflare Pages. Its content is dynamic: the page fetches the business profile, published products, services and locations from the Pages Functions API.
+Cloudflare Pages serves the public customer application from this folder.
 
-- `index.html` — public website structure.
-- `assets/site.css` — responsive customer-facing styles.
-- `assets/site.js` — API integration, product rendering, booking, feedback and analytics.
-- `assets/brand-mark.svg` — editable vector brand mark.
-- `admin/` — private owner portal interface. API authentication is enforced server-side; hiding the page is not the security boundary.
+- `index.html` — storefront structure and customer-facing sections.
+- `assets/site.css` — responsive customer styles and theme support.
+- `assets/site.js` — D1 API integration, catalogue rendering, appointment requests, feedback and consent-based analytics.
+- `assets/gold-math.js` — shared gold-value calculation helpers.
+- `admin/` — separate owner workspace interface. Server-side API authentication is the security boundary; the page path itself is not private.
 
-Do not put credentials, admin secrets or private customer information in this folder. Anything in this directory is public.
+Do not place credentials, admin secrets or private customer information in this folder. Everything here is publicly served.
 
-The owner portal also manages a separate public gallery. Product and gallery files are public only when selected for the public website. Customer feedback attachments remain private and require an authenticated owner session to view.
+Products and public gallery assets are served through the API after an owner publishes them. Customer feedback photos and gold-bill photos are private and require an authenticated owner session. These upload/view flows remain unavailable until the R2 `MEDIA` binding is configured.
