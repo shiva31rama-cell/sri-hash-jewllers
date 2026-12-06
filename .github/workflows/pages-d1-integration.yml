@@ -1,0 +1,72 @@
+name: Cloudflare Pages and local D1 integration smoke
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  pages-d1-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SESSION_SECRET: local-integration-session-secret-only
+      ADMIN_SETUP_TOKEN: local-integration-setup-token-only
+      BASE_URL: http://localhost:8788
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Wrangler and Playwright
+        run: npm install --no-save --package-lock=false wrangler@4 playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Create disposable local development secrets
+        run: |
+          printf 'SESSION_SECRET="%s"\nADMIN_SETUP_TOKEN="%s"\n' "$SESSION_SECRET" "$ADMIN_SETUP_TOKEN" > .dev.vars
+
+      - name: Apply all migrations to an isolated local D1 database and test Pages Functions
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations apply sri-hash-jewellers --local --persist-to .wrangler/integration-state --config wrangler.toml
+          npx wrangler pages dev site --persist-to .wrangler/integration-state --config wrangler.toml --log-level error > /tmp/sri-hash-pages-dev.log 2>&1 &
+          PAGES_PID=$!
+          cleanup() {
+            kill "$PAGES_PID" 2>/dev/null || true
+            rm -f .dev.vars
+          }
+          trap cleanup EXIT
+
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail "$BASE_URL/api/health" > /tmp/sri-hash-health.json; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/sri-hash-pages-dev.log
+            echo "Cloudflare Pages local server did not become ready."
+            exit 1
+          fi
+
+          node scripts/pages-integration-smoke.mjs
+
+      - name: Show local Pages logs on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/sri-hash-pages-dev.log ]; then
+            cat /tmp/sri-hash-pages-dev.log
+          fi
