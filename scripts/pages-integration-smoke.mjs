@@ -144,8 +144,11 @@ try {
   assert.equal(storedFeedbackPayload.feedback.find(item => item.id === feedbackId)?.status, "reviewed");
 
   // Create and edit a catalogue item through the owner UI and real Pages Function endpoints.
+  const mediaRefresh = owner.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/media" && r.request().method() === "GET");
   await owner.locator(".side-nav [data-page='products']").click();
+  await mediaRefresh;
   await owner.locator("#product-form").waitFor();
+  await owner.waitForTimeout(100);
   const productName = "Integration QA Gold Pendant";
   await owner.locator("#product-form input[name='name']").fill(productName);
   await owner.locator("#product-form input[name='category']").fill("QA Designs");
