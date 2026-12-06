@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler d1 migrations apply sri-hash-jewellers --local --persist-to .wrangler/integration-state --config wrangler.toml
-          npx wrangler pages dev site --persist-to .wrangler/integration-state --config wrangler.toml --log-level error > /tmp/sri-hash-pages-dev.log 2>&1 &
+          npx wrangler pages dev site --persist-to .wrangler/integration-state --log-level error > /tmp/sri-hash-pages-dev.log 2>&1 &
           PAGES_PID=$!
           cleanup() {
             kill "$PAGES_PID" 2>/dev/null || true
