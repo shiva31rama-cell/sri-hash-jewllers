@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onRequest } from "../functions/api/[[path]].js";
+import { createSession } from "../functions/_lib/auth.js";
+
+const SESSION_SECRET = "test-session-secret";
 
 class MockStatement {
   constructor(db, sql) {
@@ -19,6 +22,11 @@ class MockStatement {
     }
     if (this.sql.startsWith("SELECT id,title FROM services WHERE id=? AND published=1")) {
       return this.db.service;
+    }
+    if (this.sql.startsWith("SELECT id, email, active FROM admins WHERE id = ? LIMIT 1")) {
+      return this.values[0] === "admin-1"
+        ? { id: "admin-1", email: "owner@example.test", active: 1 }
+        : null;
     }
     if (this.sql === "SELECT value_json FROM settings WHERE key='profile'") {
       return this.db.profile ? { value_json: JSON.stringify(this.db.profile) } : null;
@@ -64,7 +72,7 @@ function makeRequest(path, { method = "GET", body, headers = {} } = {}) {
 async function call(path, options = {}, db = new MockD1()) {
   const response = await onRequest({
     request: makeRequest(path, options),
-    env: { DB: db, SESSION_SECRET: "test-session-secret" }
+    env: { DB: db, SESSION_SECRET }
   });
   return { response, payload: await response.json(), db };
 }
@@ -177,4 +185,42 @@ test("public profile does not expose private GST registration fields", async () 
   assert.equal(payload.profile.registeredAddress, undefined);
   assert.equal(payload.profile.businessState, undefined);
   assert.equal(payload.profile.gstRegistered, undefined);
+});
+
+
+
+test("a signed owner session can create a catalogue product", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/products", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      name: "Classic Gold Ring",
+      category: "Rings",
+      description: "Owner-approved reference design",
+      sortOrder: 2,
+      published: true
+    }
+  }, db);
+  assert.equal(response.status, 201);
+  assert.equal(payload.ok, true);
+  const insert = db.writes.find(item => item.sql.startsWith("INSERT INTO products"));
+  assert.ok(insert, "catalogue product should be inserted");
+  assert.equal(insert.values[1], "Classic Gold Ring");
+  assert.equal(insert.values[2], "Rings");
+  assert.equal(insert.values[6], 1);
+});
+
+test("authenticated catalogue creation validates required fields", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/products", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { name: " ", category: "Rings" }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(db.writes.some(item => item.sql.startsWith("INSERT INTO products")), false);
 });
