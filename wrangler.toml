@@ -6,6 +6,7 @@ compatibility_date = "2026-12-03"
 binding = "DB"
 database_name = "sri-hash-jewellers"
 database_id = "4bb17304-0ccc-4cf3-bc27-e85236f02ea5"
+preview_database_id = "DB"
 migrations_dir = "migrations"
 
 [vars]
