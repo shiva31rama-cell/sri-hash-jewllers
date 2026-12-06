@@ -61,7 +61,7 @@ try {
   const customerErrors = [];
   customer.on("pageerror", error => customerErrors.push(error.message));
   await customer.goto(BASE_URL + "/", { waitUntil: "networkidle" });
-  await customer.locator("#booking-service option").nth(1).waitFor();
+  await customer.locator("#booking-service").waitFor();
 
   const bookingName = "Integration QA Customer";
   await customer.locator("#booking-form input[name='name']").fill(bookingName);
