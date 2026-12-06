@@ -164,47 +164,90 @@ function renderCategories() {
     renderProducts();
   }));
 }
+function enquireProduct(product) {
+  if (!product) return;
+  track("product_interest", "/#collection", product.id);
+  const serviceSelect = $("#booking-service");
+  const preferred = state.services.find(service => /design|custom/i.test(service.title));
+  if (serviceSelect && preferred) serviceSelect.value = preferred.id;
+  const message = \`Hello \${state.profile?.businessName || "SRI HASH Jewellers"}. I would like to enquire about the \${product.name} (\${product.category}) reference design. Please share the current options and final specifications.\`;
+  const whatsapp = phoneForLink(state.profile?.whatsappNumber);
+  if (whatsapp) window.open(\`https://wa.me/\${whatsapp}?text=\${encodeURIComponent(message)}\`, "_blank", "noopener,noreferrer");
+  else {
+    $("#design-dialog")?.close();
+    $("#booking").scrollIntoView({ behavior: "smooth" });
+    showToast("Please request a consultation to discuss this design.");
+  }
+}
+function openDesignDetails(id) {
+  const product = state.products.find(item => item.id === id);
+  const dialog = $("#design-dialog");
+  const host = $("#design-dialog-content");
+  if (!product || !dialog || !host) return;
+  const saved = state.savedIds.includes(product.id);
+  const visual = product.imageUrl
+    ? \`<img class="design-detail-image" src="\${escapeHtml(product.imageUrl)}" alt="\${escapeHtml(product.name)}">\`
+    : \`<div class="design-detail-placeholder">\${iconSvg("image")}<span>Owner-approved product photo will appear here.</span></div>\`;
+  host.innerHTML = \`
+    <div class="design-detail-layout">
+      <div class="design-detail-visual">\${visual}</div>
+      <div class="design-detail-copy">
+        <span class="design-detail-category">\${escapeHtml(product.category)} · REFERENCE DESIGN</span>
+        <h2 id="design-dialog-title">\${escapeHtml(product.name)}</h2>
+        <p>\${escapeHtml(product.description || "Ask the team about this design and current options.")}</p>
+        <div class="design-detail-note">This is a reference design. Current availability, metal, purity, weight, specifications and final price must be confirmed with the business.</div>
+        <div class="design-detail-actions">
+          <button class="button button-dark" type="button" id="design-detail-enquire">Enquire about this design <span aria-hidden="true">↗</span></button>
+          <button class="save-design" type="button" id="design-detail-save" aria-pressed="\${String(saved)}">\${iconSvg("heart")}<span>\${saved ? "Saved" : "Save design"}</span></button>
+        </div>
+      </div>
+    </div>\`;
+  $("#design-detail-enquire").addEventListener("click", () => enquireProduct(product));
+  $("#design-detail-save").addEventListener("click", () => {
+    saveDesign(product.id);
+    const isSaved = state.savedIds.includes(product.id);
+    const button = $("#design-detail-save");
+    button.setAttribute("aria-pressed", String(isSaved));
+    button.querySelector("span").textContent = isSaved ? "Saved" : "Save design";
+  });
+  if (!dialog.open) dialog.showModal();
+}
 function renderProducts() {
   const term = state.search.toLowerCase();
   const list = state.products.filter(product =>
-    (state.category==="All"||product.category===state.category) &&
-    `${product.name} ${product.category} ${product.description}`.toLowerCase().includes(term) &&
-    (!state.showSaved||state.savedIds.includes(product.id))
+    (state.category === "All" || product.category === state.category) &&
+    \`\${product.name} \${product.category} \${product.description}\`.toLowerCase().includes(term) &&
+    (!state.showSaved || state.savedIds.includes(product.id))
   );
-  $("#catalog-count").textContent=state.showSaved?`${list.length} saved design${list.length===1?"":"s"} on this device`:`${list.length} design${list.length===1?"":"s"} shown`;
-  const empty=state.showSaved?"You have not saved any designs yet. Tap Save on a design to keep it in this list on this device.":"No designs match that search. Try another term or choose a different category.";
-  $("#product-grid").innerHTML=list.length?list.map(product=>{
-    const saved=state.savedIds.includes(product.id);
-    return `
+  $("#catalog-count").textContent = state.showSaved
+    ? \`\${list.length} saved design\${list.length === 1 ? "" : "s"} on this device\`
+    : \`\${list.length} design\${list.length === 1 ? "" : "s"} shown\`;
+  const empty = state.showSaved
+    ? "You have not saved any designs yet. Tap Save on a design to keep it in this list on this device."
+    : "No designs match that search. Try another term or choose a different category.";
+  $("#product-grid").innerHTML = list.length ? list.map(product => {
+    const saved = state.savedIds.includes(product.id);
+    return \`
     <article class="product-card">
-      <div class="product-visual">
-        ${product.imageUrl?`<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.name)}" loading="lazy">`:`<div class="product-placeholder" aria-label="Owner photo has not been added"><span class="placeholder-label">PHOTO TO BE ADDED</span>${iconSvg("image","placeholder-icon")}</div>`}
+      <button class="product-card-open" type="button" data-details="\${escapeHtml(product.id)}" aria-label="View details for \${escapeHtml(product.name)}">
+        <span class="product-visual">
+          \${product.imageUrl ? \`<img src="\${escapeHtml(product.imageUrl)}" alt="" loading="lazy">\` : \`<span class="product-placeholder" aria-label="Owner photo has not been added"><span class="placeholder-label">PHOTO TO BE ADDED</span>\${iconSvg("image", "placeholder-icon")}</span>\`}
+        </span>
+        <span class="product-info">
+          <span class="product-meta"><span>\${escapeHtml(product.category)}</span><span>REFERENCE DESIGN</span></span>
+          <span class="product-title">\${escapeHtml(product.name)}</span>
+          <span class="product-description">\${escapeHtml(product.description || "Ask us about this design and current options.")}</span>
+          <span class="product-view-hint">View design details <span aria-hidden="true">↗</span></span>
+        </span>
+      </button>
+      <div class="product-card-footer">
+        <button class="save-design" type="button" data-save="\${escapeHtml(product.id)}" aria-pressed="\${String(saved)}" aria-label="\${saved ? "Remove saved design" : "Save design"}">\${iconSvg("heart")}<span>\${saved ? "Saved" : "Save"}</span></button>
       </div>
-      <div class="product-info"><div class="product-meta"><span>${escapeHtml(product.category)}</span><span>REFERENCE DESIGN</span></div>
-        <h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description||"Ask us about this design and current options.")}</p>
-        <div class="product-actions"><button class="product-enquire" type="button" data-product="${escapeHtml(product.id)}">Enquire <span>↗</span></button>
-          <button class="save-design" type="button" data-save="${escapeHtml(product.id)}" aria-pressed="${String(saved)}" aria-label="${saved?"Remove saved design":"Save design"}">${iconSvg("heart")}<span>${saved?"Saved":"Save"}</span></button>
-        </div>
-      </div>
-    </article>`;
-  }).join(""):`<div class="empty-state">${empty}</div>`;
-  const productGrid=$("#product-grid");
-  $("[data-save]",productGrid).forEach(button=>button.addEventListener("click",()=>saveDesign(button.dataset.save)));
-  $("[data-product]",productGrid).forEach(button => button.addEventListener("click", () => {
-    const product = state.products.find(item => item.id === button.dataset.product);
-    if (!product) return;
-    track("product_interest", "/#collection", product.id);
-    const serviceSelect = $("#booking-service");
-    const preferred = state.services.find(service => /design|custom/i.test(service.title));
-    if (serviceSelect && preferred) serviceSelect.value = preferred.id;
-    const message = `Hello ${state.profile?.businessName || "SRI HASH Jewellers"}. I would like to enquire about the ${product.name} (${product.category}) reference design. Please share the current options and final specifications.`;
-    const whatsapp = phoneForLink(state.profile?.whatsappNumber);
-    if (whatsapp) window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
-    else {
-      $("#booking").scrollIntoView({ behavior: "smooth" });
-      showToast("Please request a consultation to discuss this design.");
-    }
-  }));
+    </article>\`;
+  }).join("") : \`<div class="empty-state">\${empty}</div>\`;
+  const productGrid = $("#product-grid");
+  $$("[data-save]", productGrid).forEach(button => button.addEventListener("click", () => saveDesign(button.dataset.save)));
+  $$("[data-details]", productGrid).forEach(button => button.addEventListener("click", () => openDesignDetails(button.dataset.details)));
 }
 function renderServices() {
   const iconMap = {gem:"gem",layers:"layers",wrench:"tool","package-check":"package",star:"star",sparkle:"sparkles",default:"sparkles"};
@@ -365,9 +408,13 @@ async function init() {
     renderProducts();
   });
   $("#saved-filter")?.addEventListener("click", () => {
-    state.showSaved=!state.showSaved;
+    state.showSaved = !state.showSaved;
     updateSavedFilter();
     renderProducts();
+  });
+  $("#design-dialog-close")?.addEventListener("click", () => $("#design-dialog")?.close());
+  $("#design-dialog")?.addEventListener("click", event => {
+    if (event.target === $("#design-dialog")) $("#design-dialog").close();
   });
   $("#booking-form").addEventListener("submit", submitBooking);
   $("#feedback-form").addEventListener("submit", submitFeedback);
