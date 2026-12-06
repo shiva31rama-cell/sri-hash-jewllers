@@ -143,11 +143,11 @@ async function testCustomer(browser) {
   await page.locator("#catalog-search").fill("");
   await page.locator("[data-category='All']").click();
 
-  await page.locator(".product-card-open").first().click();
+  await page.locator(".product-card-open").nth(1).click();
   const dialog = page.locator("#design-dialog");
   await dialog.waitFor({ state: "visible" });
   assert.equal(await dialog.evaluate(el => el.open), true);
-  assert.match(await dialog.locator("h2").textContent(), /Classic Gold Ring/);
+  assert.match(await dialog.locator("h2").textContent(), /Traditional Gold Chain/);
   await dialog.locator("#design-detail-save").click();
   assert.equal(await dialog.locator("#design-detail-save").getAttribute("aria-pressed"), "true");
   await page.locator("#design-dialog-close").click();
