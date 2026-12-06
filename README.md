@@ -7,6 +7,8 @@ A customer-facing jewellery website and private owner workspace for SRI HASH Jew
 ## Customer website
 
 - Responsive storefront and catalogue with category filters and design search.
+- Local saved-design shortlist for customers, stored only on the current device/browser.
+- Progressive disclosure for long reference information and optional enquiry fields, keeping the first mobile view focused.
 - Business profile, services, service-area information and public gallery.
 - Gold-value estimator and educational purity information. A published rate is an owner-entered reference value, not a live market feed.
 - Appointment requests with a unique reference and a pending status until the owner confirms them.

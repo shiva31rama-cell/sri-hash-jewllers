@@ -27,13 +27,10 @@
       </a>
       <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open menu"><span></span><span></span></button>
       <nav class="main-nav" id="main-nav" aria-label="Main navigation">
-        <a href="#collection">Collection</a>
+        <a href="#collection">Designs</a>
         <a href="#gold-estimator">Gold value</a>
-        <a href="#gold-quality">Purity guide</a>
         <a href="#services">Services</a>
-        <a href="#gallery">Gallery</a>
-        <a href="#about">Our approach</a>
-        <a href="#visit">Visit & contact</a>
+        <a href="#visit">Visit us</a>
         <button class="public-theme-toggle" id="public-theme-toggle" type="button" aria-label="Toggle colour theme">◐ Theme</button>
         <a class="nav-cta" href="#booking">Book a consultation <span aria-hidden="true">↗</span></a>
       </nav>
@@ -54,11 +51,12 @@
           </div>
           <div class="hero-footnote"><span class="mini-seal">✳</span><span>Personal enquiries. Clear conversations.<br>No online payment required to request an appointment.</span></div>
         </div>
-        <div class="hero-art" aria-label="Sri Hash Jewellers brand artwork">
-          <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
-          <div class="art-medallion"><span class="medallion-small">SRI HASH</span><span class="medallion-mark">S<span>H</span></span><span class="medallion-small">JEWELLERS</span></div>
-          <div class="art-caption"><span>01 / PERSONAL SERVICE</span><span>EST. WITH CARE</span></div>
-          <div class="art-side-note">A thoughtful choice<br>begins with a conversation.</div>
+        <div class="hero-quick-panel" aria-label="Quick ways to use the website">
+          <div class="quick-panel-heading"><span>START WITH WHAT YOU NEED</span><strong>How would you like to begin?</strong></div>
+          <a class="quick-action" href="#collection"><span class="quick-action-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg></span><span><b>Explore designs</b><small>Browse the reference collection</small></span><svg class="quick-arrow" aria-hidden="true"><use href="/assets/icons.svg#icon-arrow-right"></use></svg></a>
+          <a class="quick-action" href="#gold-estimator"><span class="quick-action-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-calculator"></use></svg></span><span><b>Understand gold value</b><small>Try the simple estimator</small></span><svg class="quick-arrow" aria-hidden="true"><use href="/assets/icons.svg#icon-arrow-right"></use></svg></a>
+          <a class="quick-action" href="#booking"><span class="quick-action-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-calendar"></use></svg></span><span><b>Request a consultation</b><small>Choose a convenient time</small></span><svg class="quick-arrow" aria-hidden="true"><use href="/assets/icons.svg#icon-arrow-right"></use></svg></a>
+          <p class="quick-panel-note">Browse freely. No customer account is required.</p>
         </div>
       </div>
       <div class="hero-bottom shell"><span>DESIGN DISCOVERY</span><span>PERSONAL CONSULTATION</span><span>DIRECT CUSTOMER CARE</span></div>
@@ -79,13 +77,13 @@
           <p class="section-aside">A selection of reference designs to start the conversation. Ask us about current availability, materials, specifications and final pricing.</p>
         </div>
         <div class="catalog-toolbar">
-          <label class="search-box"><span aria-hidden="true">⌕</span><input id="catalog-search" type="search" placeholder="Search designs" aria-label="Search designs"></label>
-          <div class="category-list" id="category-list" aria-label="Filter by category">
-            <button class="category-chip active" data-category="All" type="button">All designs</button>
+          <div class="catalog-tools"><label class="search-box"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-search"></use></svg><input id="catalog-search" type="search" placeholder="Search designs" aria-label="Search designs"></label>
+            <button class="saved-filter" id="saved-filter" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-heart"></use></svg><span>Saved designs</span><b id="saved-count">0</b></button>
           </div>
+          <div class="category-list" id="category-list" aria-label="Filter by category"><button class="category-chip active" data-category="All" type="button">All designs</button></div>
         </div>
         <div class="product-grid" id="product-grid" aria-live="polite"><div class="loading-line">Preparing the collection…</div></div>
-        <div class="catalog-foot"><span id="catalog-count">Browse the latest reference designs</span><span>Specifications and prices are confirmed directly.</span></div>
+        <div class="catalog-foot"><span id="catalog-count">Browse the latest reference designs</span><span>Saved designs stay on this device. Specifications and prices are confirmed directly.</span></div>
       </div>
     </section>
 
@@ -108,9 +106,13 @@
               </select></label>
               <label class="field" id="public-custom-touch-wrap" style="display:none"><span>Custom touch · %</span><input id="public-custom-touch" type="number" min="0.01" max="100" step="0.01" value="91.6" placeholder="Enter touch percentage"></label>
               <label class="field"><span>24K / 999 reference rate · ₹ / g</span><input id="public-gold-rate" type="number" min="0.01" max="100000000" step="0.01" placeholder="Enter rate per gram" required></label>
-              <label class="field"><span>Making charges · ₹ / g</span><input id="public-making-charge" type="number" min="0" max="1000000" step="0.01" value="0"></label>
-              <label class="field"><span>Wastage assumption · %</span><input id="public-wastage" type="number" min="0" max="100" step="0.01" value="0"></label>
             </div>
+            <details class="advanced-fields"><summary>Adjust making and wastage assumptions <svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary>
+              <div class="gold-fields">
+                <label class="field"><span>Making charges · ₹ / g</span><input id="public-making-charge" type="number" min="0" max="1000000" step="0.01" value="0"></label>
+                <label class="field"><span>Wastage assumption · %</span><input id="public-wastage" type="number" min="0" max="100" step="0.01" value="0"></label>
+              </div>
+            </details>
             <button class="primary-btn" type="submit">Calculate estimate ↗</button>
             <p class="field-help">You can change the rate and assumptions to compare estimates. This calculator does not verify today's market rate or the actual purity of an item.</p>
           </form>
@@ -136,7 +138,8 @@
           <div><p class="eyebrow">PURITY & CUSTOMER CHECKS</p><h2>Know the marks.<br><em>Ask the right questions.</em></h2></div>
           <p class="section-aside">A calculator estimates value. It does not test, certify or hallmark jewellery. Use BIS information and an appropriate recognised testing centre for purity verification.</p>
         </div>
-        <div class="purity-table-wrap">
+        <details class="info-disclosure"><summary>View purity grade reference <svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary>
+          <div class="purity-table-wrap">
           <table class="purity-reference">
             <thead><tr><th>Grade reference</th><th>Fineness</th><th>Gold content</th><th>Standard reference</th></tr></thead>
             <tbody>
@@ -149,22 +152,23 @@
               <tr><td>24KF</td><td>999 ppt and above</td><td>99.9%+</td><td>Fine gold reference</td></tr>
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
         <div class="quality-cards">
-          <article class="quality-card"><span>01 · BIS HALLMARK</span><h3>Check the hallmark</h3><p>For applicable hallmarked gold jewellery, check the BIS Standard Mark, purity in carat and fineness, and the six-character HUID. Verify HUID using the official BIS Care App.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS hallmarking FAQ ↗</a></article>
-          <article class="quality-card"><span>02 · XRF SCREENING</span><h3>Understand the limits</h3><p>XRF is a non-destructive preliminary surface test. The surface reading may not represent the average purity of the complete jewellery article. An XRF reading alone is not a purity certificate.</p><a href="https://www.bis.gov.in/wp-content/uploads/2022/01/Guidelines-on-testing-of-unhallmarked-gold-jewellery-and-artefacts-of-the-consumer-by-the-Assaying-and-Hallmarking-Centres.pdf" target="_blank" rel="noopener noreferrer">BIS consumer testing guidance ↗</a></article>
-          <article class="quality-card"><span>03 · FIRE ASSAY</span><h3>Laboratory testing</h3><p>Fire assay / cupellation is a destructive sampling method used for gold-content determination. Ask a recognised Assaying and Hallmarking Centre about the sample, consent and test report.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS standards overview ↗</a></article>
-          <article class="quality-card"><span>04 · CUSTOMER CHECKLIST</span><h3>Weigh and read the bill</h3><p>Ask for gross weight, deductions for stones or other non-gold parts, net gold weight, purity, rate basis, making, wastage, taxes and the final invoice breakdown. Use a calibrated balance.</p><a href="https://www.bis.gov.in/other/Hallmark_revised_27122016.pdf" target="_blank" rel="noopener noreferrer">BIS jeweller and hallmarking information ↗</a></article>
+          <details class="quality-card" name="quality-checks"><summary><span>01 · BIS HALLMARK</span><h3>Check the hallmark</h3><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary><p>For applicable hallmarked gold jewellery, check the BIS Standard Mark, purity in carat and fineness, and the six-character HUID. Verify HUID using the official BIS Care App.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS hallmarking FAQ ↗</a></details>
+          <details class="quality-card" name="quality-checks"><summary><span>02 · XRF SCREENING</span><h3>Understand the limits</h3><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary><p>XRF is a non-destructive preliminary surface test. The surface reading may not represent the average purity of the complete jewellery article. An XRF reading alone is not a purity certificate.</p><a href="https://www.bis.gov.in/wp-content/uploads/2022/01/Guidelines-on-testing-of-unhallmarked-gold-jewellery-and-artefacts-of-the-consumer-by-the-Assaying-and-Hallmarking-Centres.pdf" target="_blank" rel="noopener noreferrer">BIS consumer testing guidance ↗</a></details>
+          <details class="quality-card" name="quality-checks"><summary><span>03 · FIRE ASSAY</span><h3>Laboratory testing</h3><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary><p>Fire assay / cupellation is a destructive sampling method used for gold-content determination. Ask a recognised Assaying and Hallmarking Centre about the sample, consent and test report.</p><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS standards overview ↗</a></details>
+          <details class="quality-card" name="quality-checks"><summary><span>04 · CUSTOMER CHECKLIST</span><h3>Weigh and read the bill</h3><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary><p>Ask for gross weight, deductions for stones or other non-gold parts, net gold weight, purity, rate basis, making, wastage, taxes and the final invoice breakdown. Use a calibrated balance.</p><a href="https://www.bis.gov.in/other/Hallmark_revised_27122016.pdf" target="_blank" rel="noopener noreferrer">BIS jeweller and hallmarking information ↗</a></details>
         </div>
-        <div class="standards-reference">
-          <div class="standards-reference-heading"><span class="eyebrow eyebrow-dark">INDIAN STANDARD REFERENCES</span><h3>Four standards, four different scopes.</h3><p>These standards support fineness marking, assay and testing-centre quality. They are not four alternate jewellery-billing formulas.</p></div>
+        <details class="standards-reference">
+          <summary><div class="standards-reference-heading"><span class="eyebrow eyebrow-dark">INDIAN STANDARD REFERENCES</span><h3>Four standards, four different scopes.</h3><p>These standards support fineness marking, assay and testing-centre quality. They are not four alternate jewellery-billing formulas.</p><span class="standards-toggle-label">View reference details <svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></span></div></summary>
           <div class="standards-reference-grid">
             <article><strong>IS 1417:2016</strong><span>Gold and gold alloys, jewellery and artefacts — fineness and marking specification</span><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS hallmarking FAQ ↗</a></article>
             <article><strong>IS 1418:2009</strong><span>Determination of gold content in bullion, alloys and jewellery by cupellation / Fire Assay</span><a href="https://www.bis.gov.in/hallmarking-overview/consumer-protection/" target="_blank" rel="noopener noreferrer">BIS consumer testing guidance ↗</a></article>
             <article><strong>IS 15820:2024</strong><span>General requirements for establishment and operation of Assaying and Hallmarking Centres; revised from IS 15820:2009</span><a href="https://www.bis.gov.in/wp-content/uploads/2024/10/Implementation-Guidelines-IS-15820.pdf" target="_blank" rel="noopener noreferrer">BIS implementation guidelines ↗</a></article>
             <article><strong>IS 17278:2019</strong><span>Refined gold and silver bars for good delivery — bullion reference, not a retail jewellery hallmarking grade</span><a href="https://www.bis.gov.in/hallmarking-overview/hallmarking-faqs/hallmarking-faq/" target="_blank" rel="noopener noreferrer">BIS Indian Standards list ↗</a></article>
           </div>
-        </div>
+        </details>
         <p class="quality-disclaimer">85 Touch and 87 Touch are supported as custom calculator inputs only. They are not BIS hallmark grades. The listed hallmarking grades under IS 1417 include 14K (585), 18K (750), 20K (833), 22K (916), 23K (958) and 24KS (995). 24KF/999 is shown as a fine-gold fineness reference, not as a promise that every such article is eligible for a jewellery hallmark. Always verify current hallmark eligibility and Quality Control Orders. Do not attempt chemical or destructive purity tests at home.</p>
       </div>
     </section>
@@ -205,10 +209,12 @@
           <p class="form-intro">Share a few details and we will get back to you.</p>
           <form id="booking-form" class="form-stack">
             <div class="field-row"><label class="field"><span>Your name *</span><input name="name" autocomplete="name" required maxlength="80" placeholder="Full name"></label><label class="field"><span>Phone number *</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="18" placeholder="+91"></label></div>
-            <label class="field"><span>Email <small>(optional)</small></span><input name="email" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
             <label class="field"><span>What would you like to discuss? *</span><select name="serviceId" id="booking-service" required><option value="">Choose a service</option></select></label>
             <div class="field-row"><label class="field"><span>Preferred date *</span><input name="date" type="date" id="booking-date" required></label><label class="field"><span>Preferred time (IST) *</span><select name="time" required><option value="">Choose a time</option><option>10:00</option><option>10:30</option><option>11:00</option><option>11:30</option><option>12:00</option><option>12:30</option><option>13:00</option><option>14:00</option><option>14:30</option><option>15:00</option><option>15:30</option><option>16:00</option><option>16:30</option><option>17:00</option><option>17:30</option><option>18:00</option><option>18:30</option><option>19:00</option></select></label></div>
-            <label class="field"><span>Anything we should know? <small>(optional)</small></span><textarea name="message" rows="3" maxlength="1200" placeholder="Share your design idea or questions…"></textarea></label>
+            <details class="optional-form-details"><summary>Add extra details (optional) <svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary>
+              <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
+              <label class="field"><span>Anything we should know?</span><textarea name="message" rows="3" maxlength="1200" placeholder="Share your design idea or questions…"></textarea></label>
+            </details>
             <label class="consent-check"><input type="checkbox" required><span>I agree that the business may contact me about this appointment request.</span></label>
             <button class="button button-dark button-full" type="submit"><span>Send appointment request</span><span aria-hidden="true">↗</span></button>
             <p class="form-note">No payment gateway. This is a request, not a confirmed booking. The team will confirm the slot with you.</p>
@@ -220,7 +226,11 @@
 
     <section class="section approach-section" id="about">
       <div class="shell approach-grid">
-        <div class="approach-mark"><div class="approach-ring"><span>SH</span></div><p>THE SRI HASH APPROACH</p></div>
+        <div class="approach-steps-card" aria-label="How the customer journey works">
+          <div class="approach-step"><span>01</span><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-search"></use></svg><div><b>Explore</b><small>Browse reference designs at your own pace.</small></div></div>
+          <div class="approach-step"><span>02</span><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-message"></use></svg><div><b>Ask clearly</b><small>Discuss materials, specifications and pricing.</small></div></div>
+          <div class="approach-step"><span>03</span><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-calendar"></use></svg><div><b>Decide with confidence</b><small>Confirm details directly with the business.</small></div></div>
+        </div>
         <div class="approach-copy"><p class="eyebrow">A BETTER WAY TO BEGIN</p><h2>Clear advice.<br><em>Considered choices.</em></h2><p>Jewellery decisions deserve time and clear information. We make it easy to start a conversation, explore design references and understand the details that affect your final choice.</p><div class="approach-rule"></div><div class="approach-values"><span>Personal attention</span><span>Transparent discussion</span><span>Customer-led choices</span></div></div>
       </div>
     </section>
@@ -238,8 +248,10 @@
               <label><input type="radio" name="rating" value="5"><span aria-hidden="true">★</span><small>5</small></label>
             </div></label>
             <label class="field"><span>Your feedback *</span><textarea name="message" required minlength="8" maxlength="1200" rows="4" placeholder="Tell us about your experience…"></textarea></label>
-            <div class="field-row"><label class="field"><span>Name <small>(optional)</small></span><input name="name" maxlength="80" placeholder="Your name"></label><label class="field"><span>Phone <small>(optional)</small></span><input name="phone" type="tel" maxlength="18" placeholder="Contact number"></label></div>
-            <label class="field upload-field"><span>Add photos <small>(optional · up to 3 images)</small></span><input name="files" id="feedback-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="upload-help">JPG, PNG, WEBP or AVIF · up to 8 MB per image</small></label>
+            <details class="optional-form-details"><summary>Add contact details (optional) <svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-chevron-down"></use></svg></summary>
+              <div class="field-row"><label class="field"><span>Name</span><input name="name" maxlength="80" placeholder="Your name"></label><label class="field"><span>Phone</span><input name="phone" type="tel" maxlength="18" placeholder="Contact number"></label></div>
+            </details>
+            <p class="upload-help">Photo attachments will be enabled after secure media storage is connected.</p>
             <button class="button button-dark button-full" type="submit"><span>Send private feedback</span><span aria-hidden="true">↗</span></button>
             <div class="form-status" id="feedback-status" role="status" aria-live="polite"></div>
           </form>
@@ -264,6 +276,13 @@
       </div>
     </section>
   </main>
+
+  <nav class="mobile-quick-nav" id="mobile-quick-nav" aria-label="Quick navigation">
+    <a href="#home"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-home"></use></svg><span>Home</span></a>
+    <a href="#collection"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg><span>Designs</span></a>
+    <a href="#gold-estimator"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-calculator"></use></svg><span>Gold value</span></a>
+    <a href="#booking"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-calendar"></use></svg><span>Book</span></a>
+  </nav>
 
   <section class="privacy-strip" aria-label="Privacy notice">
     <div class="shell"><details><summary>Privacy & customer information</summary><p id="privacy-notice">We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback. Please do not submit payment details or government identity documents through this website.</p></details></div>

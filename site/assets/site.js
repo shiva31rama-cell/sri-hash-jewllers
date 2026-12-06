@@ -1,6 +1,10 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const state = { profile: null, products: [], services: [], locations: [], gallery: [], category: "All", search: "" };
+function readSavedDesigns() {
+  try { const value=JSON.parse(localStorage.getItem("sri-hash-saved-designs")||"[]");return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==="string"))].slice(0,100):[]; }
+  catch { return []; }
+}
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
 let visitorKey = "";
 
 async function api(path, options = {}) {
@@ -16,7 +20,21 @@ async function api(path, options = {}) {
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
+function iconSvg(name, className = "ui-icon") {
+  return `<svg class="${className}" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#icon-${name}"></use></svg>`;
+}
 function phoneForLink(value) { return String(value || "").replace(/\D/g, ""); }
+function updateSavedFilter() {
+  const button=$("#saved-filter"),count=$("#saved-count");
+  if(button){button.setAttribute("aria-pressed",String(state.showSaved));button.classList.toggle("active",state.showSaved);}
+  if(count)count.textContent=String(state.savedIds.length);
+}
+function saveDesign(id) {
+  const exists=state.savedIds.includes(id);
+  const next=exists?state.savedIds.filter(savedId=>savedId!==id):[...state.savedIds,id].slice(-100);
+  try{localStorage.setItem("sri-hash-saved-designs",JSON.stringify(next));state.savedIds=next;renderProducts();updateSavedFilter();showToast(exists?"Design removed from your saved list.":"Design saved on this device.");}
+  catch{showToast("This browser could not save the design. Check its local storage settings.");}
+}
 function showToast(message) {
   const toast = $("#toast");
   if (!toast) return;
@@ -139,6 +157,7 @@ function applyProfile(profile) {
 function renderCategories() {
   const categories = ["All", ...new Set(state.products.map(product => product.category).filter(Boolean))];
   $("#category-list").innerHTML = categories.map(category => `<button class="category-chip ${state.category === category ? "active" : ""}" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category === "All" ? "All designs" : category)}</button>`).join("");
+  updateSavedFilter();
   $$("#category-list [data-category]").forEach(button => button.addEventListener("click", () => {
     state.category = button.dataset.category;
     renderCategories();
@@ -147,20 +166,31 @@ function renderCategories() {
 }
 function renderProducts() {
   const term = state.search.toLowerCase();
-  const list = state.products.filter(product => (state.category === "All" || product.category === state.category) &&
-    `${product.name} ${product.category} ${product.description}`.toLowerCase().includes(term));
-  $("#catalog-count").textContent = `${list.length} design${list.length === 1 ? "" : "s"} shown`;
-  $("#product-grid").innerHTML = list.length ? list.map((product, index) => `
+  const list = state.products.filter(product =>
+    (state.category==="All"||product.category===state.category) &&
+    `${product.name} ${product.category} ${product.description}`.toLowerCase().includes(term) &&
+    (!state.showSaved||state.savedIds.includes(product.id))
+  );
+  $("#catalog-count").textContent=state.showSaved?`${list.length} saved design${list.length===1?"":"s"} on this device`:`${list.length} design${list.length===1?"":"s"} shown`;
+  const empty=state.showSaved?"You have not saved any designs yet. Tap Save on a design to keep it in this list on this device.":"No designs match that search. Try another term or choose a different category.";
+  $("#product-grid").innerHTML=list.length?list.map(product=>{
+    const saved=state.savedIds.includes(product.id);
+    return `
     <article class="product-card">
       <div class="product-visual">
-        ${product.imageUrl ? `<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.name)}" loading="lazy">` : `<div class="product-placeholder" aria-label="Product photo can be added by the owner"><span class="product-index">${String(index + 1).padStart(2, "0")} / SRI HASH</span><span class="placeholder-gem">✧</span></div>`}
+        ${product.imageUrl?`<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.name)}" loading="lazy">`:`<div class="product-placeholder" aria-label="Owner photo has not been added"><span class="placeholder-label">PHOTO TO BE ADDED</span>${iconSvg("image","placeholder-icon")}</div>`}
       </div>
       <div class="product-info"><div class="product-meta"><span>${escapeHtml(product.category)}</span><span>REFERENCE DESIGN</span></div>
-        <h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description || "Ask us about this design and current options.")}</p>
-        <div class="product-actions"><button class="product-enquire" type="button" data-product="${escapeHtml(product.id)}">Enquire about this design <span>↗</span></button></div>
+        <h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.description||"Ask us about this design and current options.")}</p>
+        <div class="product-actions"><button class="product-enquire" type="button" data-product="${escapeHtml(product.id)}">Enquire <span>↗</span></button>
+          <button class="save-design" type="button" data-save="${escapeHtml(product.id)}" aria-pressed="${String(saved)}" aria-label="${saved?"Remove saved design":"Save design"}">${iconSvg("heart")}<span>${saved?"Saved":"Save"}</span></button>
+        </div>
       </div>
-    </article>`).join("") : '<div class="empty-state">No designs match that search. Try another term or choose a different category.</div>';
-  $$("[data-product]").forEach(button => button.addEventListener("click", () => {
+    </article>`;
+  }).join(""):`<div class="empty-state">${empty}</div>`;
+  const productGrid=$("#product-grid");
+  $("[data-save]",productGrid).forEach(button=>button.addEventListener("click",()=>saveDesign(button.dataset.save)));
+  $("[data-product]",productGrid).forEach(button => button.addEventListener("click", () => {
     const product = state.products.find(item => item.id === button.dataset.product);
     if (!product) return;
     track("product_interest", "/#collection", product.id);
@@ -177,9 +207,9 @@ function renderProducts() {
   }));
 }
 function renderServices() {
-  const iconMap = { gem: "◇", layers: "▱", wrench: "⌁", "package-check": "□", star: "✧", sparkle: "✳", default: "✧" };
+  const iconMap = {gem:"gem",layers:"layers",wrench:"tool","package-check":"package",star:"star",sparkle:"sparkles",default:"sparkles"};
   $("#service-grid").innerHTML = state.services.length ? state.services.map((service, index) => `
-    <article class="service-card"><span class="service-number">0${index + 1} / SERVICE</span><div class="service-icon" aria-hidden="true">${iconMap[service.icon] || iconMap.default}</div><h3>${escapeHtml(service.title)}</h3><p>${escapeHtml(service.description)}</p></article>
+    <article class="service-card"><span class="service-number">0${index + 1} / SERVICE</span><div class="service-icon" aria-hidden="true">${iconSvg(iconMap[service.icon] || iconMap.default)}</div><h3>${escapeHtml(service.title)}</h3><p>${escapeHtml(service.description)}</p></article>
   `).join("") : '<p class="empty-state">Services will be updated soon. Contact us to discuss your requirements.</p>';
   $("#booking-service").innerHTML = '<option value="">Choose a service</option>' + state.services.map(service => `<option value="${escapeHtml(service.id)}">${escapeHtml(service.title)}</option>`).join("");
 }
@@ -247,7 +277,7 @@ async function submitFeedback(event) {
   const form = event.currentTarget;
   const button = $('button[type="submit"]', form);
   const status = $("#feedback-status");
-  const files = $("#feedback-files").files;
+  const files = $("#feedback-files")?.files || [];
   if (files.length > 3) {
     setStatus(status, "Please attach no more than three photos.", "error");
     return;
@@ -334,8 +364,14 @@ async function init() {
     state.search = event.target.value.trim();
     renderProducts();
   });
+  $("#saved-filter")?.addEventListener("click", () => {
+    state.showSaved=!state.showSaved;
+    updateSavedFilter();
+    renderProducts();
+  });
   $("#booking-form").addEventListener("submit", submitBooking);
   $("#feedback-form").addEventListener("submit", submitFeedback);
+  updateSavedFilter();
   track("page_view", location.pathname);
   try {
     const [profile, products, services, locations, gallery] = await Promise.all([

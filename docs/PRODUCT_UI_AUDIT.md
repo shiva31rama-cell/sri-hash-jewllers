@@ -113,3 +113,25 @@ Those checks do not prove that production bindings/secrets work, R2 uploads work
 8. Complete browser, accessibility, responsive, privacy and security testing before production deployment.
 
 Do not enable billing, upload private business/customer files or deploy until the relevant resource, privacy and access-control checks are complete.
+
+
+## 10. Mobile-first interaction and presentation update
+
+The customer and owner interfaces use a task-first layout designed for narrow devices:
+
+- Customer navigation is reduced to the main destinations; phones receive a four-action bottom bar for Home, Designs, Gold value and Booking.
+- The hero presents direct actions instead of a decorative SH monogram. No unofficial logo mark is used.
+- A local saved-design shortlist lets customers keep reference designs in the current browser/device without a customer account or server-side shortlist record.
+- Product cards become compact horizontal rows on narrow phones.
+- Purity grades, quality guidance, Indian Standards references, estimator assumptions and optional booking/feedback fields are progressively disclosed.
+- A reusable SVG symbol sheet supplies functional line icons; it is not a substitute business logo.
+- The owner workspace uses four primary mobile tabs and a separate More panel for less frequent modules. Desktop retains the grouped sidebar.
+
+Reference patterns reviewed from public app listings (not copied branding or screens):
+- Tanishq: category discovery, gold-rate information and appointment/store journeys — https://play.google.com/store/apps/details?id=com.titancompany.tanishqapp
+- CaratLane: saved favourites, recently browsed designs, store availability and appointments — https://play.google.com/store/apps/details?id=com.caratlane.android
+- Malabar Gold & Diamonds: customer service positioning and its November 2026 app UI update — https://play.google.com/store/apps/details?id=malabargold.qburst.com.malabargold
+
+Catalogue records remain reference designs. Product images appear only when approved media is actually uploaded. Feedback photo attachments are no longer offered in the customer form until secure media storage is connected.
+
+This is source-level implementation, not a completed browser/device QA pass. Test at 320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels, plus phone and tablet landscape.

@@ -2,14 +2,17 @@ const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
 const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], bookings: [], feedback: [], media: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
 const NAV = [
-  ["dashboard","Overview","◫"],["bookings","Appointments","◷"],["products","Catalogue","◇"],["gallery","Gallery","▧"],
-  ["services","Services","✧"],["locations","Locations","⌖"],["feedback","Feedback","☆"],
-  ["gold","Gold desk","₹"],["reviews","Google reviews","↗"],["media","Media library","▧"],["analytics","Reports","⌁"],["settings","Business profile","⚙"]
+  ["dashboard","Overview","grid"],["bookings","Appointments","calendar"],["products","Catalogue","gem"],["gallery","Gallery","image"],
+  ["services","Services","sparkles"],["locations","Locations","map-pin"],["feedback","Feedback","message"],
+  ["gold","Gold desk","calculator"],["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
+const MOBILE_PRIMARY=["dashboard","bookings","products","feedback"];
+const MOBILE_MORE=["gallery","services","locations","gold","reviews","media","analytics","settings"];
 const $ = (sel, scope = root) => scope.querySelector(sel);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[ch]);
 const moneyDate = value => value ? new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
 const nice = value => String(value || "").replace(/_/g," ").replace(/\b\w/g, char => char.toUpperCase());
+const iconSvg=name=>`<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#icon-${name}"></use></svg>`;
 async function api(path, options = {}) {
   const response = await fetch(`/api/${path}`, {
     credentials: "same-origin",
@@ -78,7 +81,10 @@ function shell() {
     ["BILLING",["gold"]],
     ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
   ];
-  const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${item[2]}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
+  const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
+  const mobilePrimary=MOBILE_PRIMARY.map(id=>{const item=NAV.find(row=>row[0]===id);return `<button type="button" data-page="${id}" class="${state.page===id?"active":""}">${iconSvg(item[2])}<span>${item[1]}</span></button>`;}).join("");
+  const mobileMore=MOBILE_MORE.map(id=>{const item=NAV.find(row=>row[0]===id);return `<button type="button" data-page="${id}">${iconSvg(item[2])}<span>${item[1]}</span></button>`;}).join("");
+  const moreIsActive=MOBILE_MORE.includes(state.page);
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
@@ -88,11 +94,31 @@ function shell() {
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar">SH</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
-    </div>`;
-  root.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.page)));
+    </div>
+    <nav class="mobile-admin-nav" aria-label="Owner workspace navigation">${mobilePrimary}<button type="button" id="mobile-more-toggle" class="${moreIsActive?"active":""}" aria-expanded="false" aria-controls="mobile-more-panel">${iconSvg("more")}<span>More</span></button></nav>
+    <section class="mobile-more-backdrop" id="mobile-more-panel" hidden><div class="mobile-more-sheet" role="dialog" aria-label="More owner workspace sections">
+      <div class="mobile-more-head"><strong>More tools</strong><button type="button" class="mobile-more-close" id="mobile-more-close">Close</button></div>
+      <div class="mobile-more-grid">${mobileMore}</div>
+      <div class="mobile-more-footer"><a href="/" target="_blank" rel="noopener">View customer website ↗</a><button type="button" id="mobile-logout">Sign out</button></div>
+    </div></section>`;
+  root.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>{
+    navigate(button.dataset.page);
+    const panel=$("#mobile-more-panel"),toggle=$("#mobile-more-toggle");
+    if(panel)panel.hidden=true;
+    if(toggle)toggle.setAttribute("aria-expanded","false");
+  }));
+  const mobileMoreToggle=$("#mobile-more-toggle");
+  mobileMoreToggle?.addEventListener("click",()=>{
+    const panel=$("#mobile-more-panel");panel.hidden=!panel.hidden;
+    mobileMoreToggle.setAttribute("aria-expanded",String(!panel.hidden));
+  });
+  $("#mobile-more-close")?.addEventListener("click",()=>{
+    $("#mobile-more-panel").hidden=true;mobileMoreToggle?.setAttribute("aria-expanded","false");
+  });
+  $("#mobile-logout")?.addEventListener("click",logout);
   $("#logout-button").addEventListener("click", logout);
   const themeButton=$("#admin-theme-toggle");
   const applyTheme=theme=>{document.documentElement.dataset.theme=theme;localStorage.setItem("sri-hash-admin-theme",theme);};
