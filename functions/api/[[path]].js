@@ -109,7 +109,12 @@ function validOutboundUrl(value) {
 }
 function validateText(value, max, label, required = false) {
   const v = text(value, max);
-  if (required && !v) throw new Error(`${label} is required.`);
+  if (required && !v) {
+    const error = new Error(`${label} is required.`);
+    error.status = 400;
+    error.code = "VALIDATION_ERROR";
+    throw error;
+  }
   return v;
 }
 function makePublicImageResponse(object, contentType, isPrivate = false) {
@@ -868,6 +873,7 @@ export async function onRequest(context) {
     return await handleRequest(context);
   } catch (error) {
     const message = String(error?.message || "Unexpected server error.");
+    if (error?.status === 400) return fail(message, 400, error.code || "BAD_REQUEST");
     if (message.includes("Request is too large") || message.includes("upload is too large")) return fail(message,413,"PAYLOAD_TOO_LARGE");
     if (message.includes("UNIQUE constraint")) return fail("A record with those details already exists.",409,"CONFLICT");
     // Do not return SQL, credentials, or provider internals to the browser.
