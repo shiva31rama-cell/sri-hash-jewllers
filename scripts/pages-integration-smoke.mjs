@@ -125,8 +125,9 @@ try {
   const bookingPatch = expectApi(owner, "/api/admin/bookings/" + (await owner.locator("[data-booking-edit]").getAttribute("data-booking-edit")), "PATCH", 200);
   await owner.locator("#save-booking").click();
   await bookingPatch;
-  await owner.locator("#booking-rows").getByText(bookingName).waitFor();
-  assert.match(await owner.locator("#booking-rows tr").filter({ hasText: bookingName }).textContent(), /confirmed/i);
+  const confirmedRow = owner.locator("#booking-rows tr").filter({ hasText: bookingName });
+  await confirmedRow.locator(".pill.confirmed").waitFor();
+  assert.match(await confirmedRow.textContent(), /confirmed/i);
 
   // Verify private customer feedback is visible to the owner and can be reviewed.
   await owner.locator(".side-nav [data-page='feedback']").click();
