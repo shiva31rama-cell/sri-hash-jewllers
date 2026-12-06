@@ -251,3 +251,21 @@
 :root[data-theme="dark"] .design-dialog-top button{background:#191713;color:#f3eadb;border-color:#51483c}
 :root[data-theme="dark"] .design-detail-note{background:#302a21;color:#d4c6b1;border-color:#9f814d}
 :root[data-theme="dark"] .design-detail-copy>p{color:#c6b9a7}
+
+
+/* Reduce duplicated hero navigation and consent overlay on narrow phones */
+@media(max-width:740px){
+  .hero-quick-panel{display:none!important}
+  .analytics-consent{
+    align-items:center;
+    flex-direction:row;
+    gap:8px;
+    padding:9px 10px;
+  }
+  .analytics-consent>div:first-child{flex:1;min-width:0;gap:2px}
+  .analytics-consent strong{font-size:11px;line-height:1.25}
+  .analytics-consent span{font-size:8px;line-height:1.35}
+  .analytics-consent-actions{display:flex;gap:5px;flex:0 0 auto}
+  .analytics-consent-actions button{min-height:32px;padding:0 6px;font-size:8px;white-space:nowrap}
+}
+@media(max-width:380px){.announcement{display:none}}

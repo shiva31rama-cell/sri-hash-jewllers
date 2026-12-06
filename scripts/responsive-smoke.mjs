@@ -121,6 +121,7 @@ async function testCustomer(browser) {
   await page.locator(".product-card-open").first().waitFor();
 
   await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display), "none");
   await page.locator("#menu-toggle").click();
   assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator("#main-nav").evaluate(el => getComputedStyle(el).display), "flex");
@@ -173,6 +174,8 @@ async function testCustomer(browser) {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
+    const quickPanelDisplay = await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display);
+    assert.equal(quickPanelDisplay === "none", width <= 740, "Mobile quick actions should be replaced by the bottom bar at " + width + "px.");
     const metrics = await assertNoHorizontalOverflow(page, "customer");
     if ([320, 390, 768, 1440].includes(width)) await saveScreenshot(page, "customer-" + width + ".png");
     results.push({ width, documentWidth: metrics.documentWidth });
