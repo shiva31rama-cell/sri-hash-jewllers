@@ -184,6 +184,10 @@ try {
   await owner.locator("#auth-form button[type='submit']").click();
   await loginResponse;
   await owner.locator("#page-content .page-head h1").waitFor();
+  const authenticatedSession = await owner.request.get(BASE_URL + "/api/admin/session");
+  assert.equal(authenticatedSession.status(), 200, "Owner sign-in should establish an authenticated session.");
+  await owner.locator(".side-nav [data-page='dashboard']").click();
+  await owner.locator("#page-content .page-head h1").waitFor();
   assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
   assert.deepEqual(ownerErrors, [], "Owner page should not raise JavaScript errors.");
 
