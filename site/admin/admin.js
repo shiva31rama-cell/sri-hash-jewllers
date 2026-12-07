@@ -83,7 +83,7 @@ function shell() {
     ["OVERVIEW",["dashboard"]],
     ["CUSTOMERS",["bookings","feedback"]],
     ["STOREFRONT",["products","gallery","services","locations"]],
-    ["BILLING",["gold"]],
+    ["BILLING",["gold","bills"]],
     ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
   ];
   const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
@@ -554,6 +554,8 @@ async function renderPage() {
             if(field?.closest(".field")) field.closest(".field").hidden=true;
           });
           $("#gold-bill-photos")?.closest(".field")?.setAttribute("hidden","");
+          $("#gold-photo-preview")?.setAttribute("hidden","");
+          $("#gold-bill-template")?.closest(".field")?.setAttribute("hidden","");
           $(".gold-tax-panel")?.setAttribute("hidden","");
           $("#gold-save-button")?.setAttribute("hidden","");
           $("#gold-save-status")?.setAttribute("hidden","");
