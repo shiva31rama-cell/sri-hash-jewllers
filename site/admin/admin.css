@@ -149,3 +149,38 @@ th{font-size:9px}td,.table-primary{font-size:12px}.table-sub{font-size:10px}
 }
 @media(max-width:360px){.mobile-admin-nav button{font-size:8px}.mobile-more-sheet{padding:13px}.mobile-more-grid{gap:5px}.mobile-more-grid button{font-size:10px;padding:8px}}
 [hidden]{display:none!important}
+
+
+/* Focused owner workspaces and refined application surfaces */
+.topbar{position:sticky;top:0;z-index:12;backdrop-filter:blur(14px);background:rgba(255,255,255,.94)}
+.page-head{padding:2px 0 5px}
+.page-head h1{font-size:clamp(29px,3vw,38px);letter-spacing:-.025em}
+.panel,.stat-card,.review-card,.media-card{border-radius:13px;box-shadow:0 10px 30px rgba(38,29,18,.035);overflow:hidden}
+.editor-panel{border-radius:14px}
+.field input,.field textarea,.field select,.input-small,.select-small{border-radius:8px}
+.primary-btn,.secondary-btn,.action-btn,.theme-toggle{border-radius:8px;transition:background .18s,border-color .18s,transform .18s}
+.primary-btn:hover,.secondary-btn:hover,.action-btn:hover{transform:translateY(-1px)}
+.side-nav button{border-radius:8px}
+.side-nav button.active{background:linear-gradient(90deg,rgba(196,165,106,.2),rgba(196,165,106,.06));box-shadow:inset 3px 0 #c4a56a}
+.stat-card{border-color:#e7e0d5}
+.stat-value{color:#715632}
+.gold-desk-grid{align-items:start}
+#page-content.bill-creator-view .gold-desk-grid{grid-template-columns:minmax(0,1fr)}
+#page-content.bill-creator-view .gold-desk-grid>.editor-panel{max-width:1120px;width:100%;margin-left:auto;margin-right:auto}
+#page-content.bill-creator-view .gold-history-panel{max-width:1120px;margin:18px auto 0}
+#page-content.bill-creator-view .gold-bill-preview{max-width:1120px;margin-left:auto;margin-right:auto}
+#page-content.gold-calculator-view .gold-desk-grid{grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr)}
+#page-content.gold-calculator-view .gold-live-box{border-radius:12px}
+#page-content.gold-calculator-view .gold-method-row{border-radius:8px}
+.gold-photo-preview{margin-top:4px}
+.invoice-toolbar button{min-height:39px}
+@media(max-width:740px){
+  .topbar{position:sticky;top:0}
+  .panel,.stat-card,.review-card{border-radius:11px}
+  #page-content.gold-calculator-view .gold-desk-grid{grid-template-columns:1fr}
+  #page-content.bill-creator-view .gold-desk-grid>.editor-panel{max-width:none}
+  #page-content.bill-creator-view .gold-history-panel{max-width:none}
+}
+@media print{
+  body.printing-gold .invoice-paper{border-radius:0!important}
+}
