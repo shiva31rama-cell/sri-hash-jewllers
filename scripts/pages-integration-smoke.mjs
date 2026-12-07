@@ -62,7 +62,7 @@ try {
   customer.on("pageerror", error => customerErrors.push(error.message));
   await customer.goto(BASE_URL + "/", { waitUntil: "networkidle" });
   await customer.locator("#booking-service").waitFor();
-  await customer.locator("#main-nav a[href=\'#booking\']).click();
+  await customer.locator('#main-nav a[href="#booking"]').click();
   await customer.locator("#booking").waitFor({ state: "visible" });
   assert.equal(new URL(customer.url()).hash, "#/booking", "Booking should open as an in-app feature route.");
 
@@ -83,6 +83,9 @@ try {
   const reference = bookingStatus.match(/reference is ([A-Z0-9-]+)/i)?.[1];
   assert.ok(reference, "The customer should receive a booking reference.");
 
+  await customer.locator('.footer-links a[href="#feedback"]').click();
+  await customer.locator("#feedback").waitFor({ state: "visible" });
+  assert.equal(new URL(customer.url()).hash, "#/feedback", "Feedback should open as an in-app feature route.");
   const feedbackMessage = "Integration test feedback from the customer flow.";
   await customer.locator("#feedback-form input[name='rating'][value='5']").check({ force: true });
   await customer.locator("#feedback-form textarea[name='message']").fill(feedbackMessage);
