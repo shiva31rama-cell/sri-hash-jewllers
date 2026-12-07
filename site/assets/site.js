@@ -412,7 +412,7 @@ function navigateCustomer(page, options = {}) {
   const visible = new Set(CUSTOMER_ROUTE_VIEWS[route].map(selector => $(selector, main)).filter(Boolean));
   [...main.children].forEach(child => { child.hidden = !visible.has(child); });
   document.body.dataset.customerPage = route;
-  $('a[href^="#"]').forEach(link => {
+  $$('a[href^="#"]').forEach(link => {
     const targetRoute = routeForCustomerHash(link.getAttribute("href"));
     if (targetRoute === route) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
