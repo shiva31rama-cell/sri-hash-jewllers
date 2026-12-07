@@ -61,9 +61,9 @@ try {
   const customerErrors = [];
   customer.on("pageerror", error => customerErrors.push(error.message));
   await customer.goto(BASE_URL + "/", { waitUntil: "networkidle" });
-  await customer.locator("#booking-service").waitFor();
   await customer.locator('#main-nav a[href="#booking"]').click();
   await customer.locator("#booking").waitFor({ state: "visible" });
+  await customer.locator("#booking-service").waitFor();
   assert.equal(new URL(customer.url()).hash, "#/booking", "Booking should open as an in-app feature route.");
 
   const bookingName = "Integration QA Customer";
