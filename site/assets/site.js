@@ -428,13 +428,14 @@ function navigateCustomer(page, options = {}) {
 }
 function setupCustomerRouting() {
   document.addEventListener("click", event => {
-    const link = event.target.closest?.('a[href^="#"]');
+    const target = event.target;
+    const link = target?.closest?.('a[href^="#"]');
     if (!link) return;
     const route = routeForCustomerHash(link.getAttribute("href"));
     if (!route) return;
     event.preventDefault();
     navigateCustomer(route);
-  });
+  }, true);
   window.addEventListener("popstate", () => {
     const route = customerRouteFromLocation();
     if (route !== activeCustomerRoute) navigateCustomer(route, { updateHistory: false });
