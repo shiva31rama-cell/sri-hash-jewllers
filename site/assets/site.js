@@ -403,8 +403,8 @@ function customerRouteFromLocation() {
 function navigateCustomer(page, options = {}) {
   const route = CUSTOMER_ROUTE_VIEWS[page] ? page : "home";
   const canonicalHash = "#/" + route;
-  if (options.updateHistory !== false && location.hash !== canonicalHash) {
-    if (options.replace) history.replaceState({ customerPage: route }, "", canonicalHash);
+  if (location.hash !== canonicalHash) {
+    if (options.updateHistory === false || options.replace) history.replaceState({ customerPage: route }, "", canonicalHash);
     else history.pushState({ customerPage: route }, "", canonicalHash);
   }
   activeCustomerRoute = route;
