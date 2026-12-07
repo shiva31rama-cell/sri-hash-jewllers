@@ -78,8 +78,7 @@ function setupAnalyticsConsent() {
     try { localStorage.setItem("shj_analytics_consent", "yes"); } catch {}
     visitorKey = createVisitorKey();
     banner.hidden = true;
-    track("page_view", location.pathname);
-    showToast("Optional anonymous session counting is enabled.");
+      showToast("Optional anonymous session counting is enabled.");
   });
   $("#analytics-decline")?.addEventListener("click", () => {
     try { localStorage.setItem("shj_analytics_consent", "no"); sessionStorage.removeItem("shj_visitor_v1"); } catch {}
@@ -175,7 +174,7 @@ function enquireProduct(product) {
   if (whatsapp) window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   else {
     $("#design-dialog")?.close();
-    $("#booking").scrollIntoView({ behavior: "smooth" });
+    navigateCustomer("booking");
     showToast("Please request a consultation to discuss this design.");
   }
 }
@@ -369,29 +368,105 @@ function submitPublicGoldEstimate(event) {
     result.classList.remove("calculated");
   }
 }
+const CUSTOMER_ROUTE_VIEWS = {
+  home: [".hero", ".intro-strip"],
+  designs: ["#collection", "#gallery"],
+  gold: ["#gold-estimator", "#gold-quality"],
+  services: ["#services"],
+  booking: ["#booking"],
+  brand: ["#brand-promotion", "#about"],
+  feedback: ["#feedback"],
+  visit: ["#google-reviews", "#visit"]
+};
+const CUSTOMER_ROUTE_ALIASES = {
+  home: "home",
+  collection: "designs",
+  gallery: "designs",
+  "gold-estimator": "gold",
+  "gold-quality": "gold",
+  services: "services",
+  booking: "booking",
+  "brand-promotion": "brand",
+  about: "brand",
+  feedback: "feedback",
+  "google-reviews": "visit",
+  visit: "visit"
+};
+let activeCustomerRoute = "home";
+function routeForCustomerHash(value) {
+  const raw = String(value || "").replace(/^#/, "").replace(/^\\/+/, "");
+  return CUSTOMER_ROUTE_ALIASES[raw] || (CUSTOMER_ROUTE_VIEWS[raw] ? raw : null);
+}
+function customerRouteFromLocation() {
+  return routeForCustomerHash(location.hash) || "home";
+}
+function navigateCustomer(page, options = {}) {
+  const route = CUSTOMER_ROUTE_VIEWS[page] ? page : "home";
+  const canonicalHash = "#/" + route;
+  if (options.updateHistory !== false && location.hash !== canonicalHash) {
+    if (options.replace) history.replaceState({ customerPage: route }, "", canonicalHash);
+    else history.pushState({ customerPage: route }, "", canonicalHash);
+  }
+  activeCustomerRoute = route;
+  const main = $("#home");
+  const visible = new Set(CUSTOMER_ROUTE_VIEWS[route].map(selector => $(selector, main)).filter(Boolean));
+  [...main.children].forEach(child => { child.hidden = !visible.has(child); });
+  document.body.dataset.customerPage = route;
+  $('a[href^="#"]').forEach(link => {
+    const targetRoute = routeForCustomerHash(link.getAttribute("href"));
+    if (targetRoute === route) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  const nav = $("#main-nav"), toggle = $("#menu-toggle");
+  nav?.classList.remove("open");
+  toggle?.setAttribute("aria-expanded", "false");
+  toggle?.setAttribute("aria-label", "Open menu");
+  window.scrollTo(0, 0);
+  if (visitorKey) track("page_view", "/" + route);
+}
+function setupCustomerRouting() {
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link) return;
+    const route = routeForCustomerHash(link.getAttribute("href"));
+    if (!route) return;
+    event.preventDefault();
+    navigateCustomer(route);
+  });
+  window.addEventListener("popstate", () => {
+    const route = customerRouteFromLocation();
+    if (route !== activeCustomerRoute) navigateCustomer(route, { updateHistory: false });
+  });
+  window.addEventListener("hashchange", () => {
+    const route = customerRouteFromLocation();
+    if (route !== activeCustomerRoute) navigateCustomer(route, { updateHistory: false });
+  });
+  navigateCustomer(customerRouteFromLocation(), { replace: true });
+}
 function setupNavigation() {
-  const savedTheme=localStorage.getItem("sri-hash-public-theme")||"light";
-  document.documentElement.dataset.theme=savedTheme;
-  $("#public-theme-toggle")?.addEventListener("click",()=>{
-    const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
-    document.documentElement.dataset.theme=next;
-    localStorage.setItem("sri-hash-public-theme",next);
+  const savedTheme = localStorage.getItem("sri-hash-public-theme") || "light";
+  document.documentElement.dataset.theme = savedTheme;
+  $("#public-theme-toggle")?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("sri-hash-public-theme", next);
   });
   const toggle = $("#menu-toggle"), nav = $("#main-nav");
-  toggle.addEventListener("click", () => {
+  toggle?.addEventListener("click", () => {
     const open = nav.classList.toggle("open");
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
   });
-  $$("a", nav).forEach(link => link.addEventListener("click", () => {
+  $("a", nav).forEach(link => link.addEventListener("click", () => {
     nav.classList.remove("open");
-    toggle.setAttribute("aria-expanded", "false");
+    toggle?.setAttribute("aria-expanded", "false");
   }));
 }
 async function init() {
   $("#copyright-year").textContent = new Date().getFullYear();
   setupAnalyticsConsent();
   setupNavigation();
+  setupCustomerRouting();
   setMinBookingDate();
   $("#public-gold-form")?.addEventListener("submit", submitPublicGoldEstimate);
   $("#public-gold-touch")?.addEventListener("change", () => { const custom=$("#public-custom-touch-wrap"); if(custom) custom.style.display=$("#public-gold-touch").value==="custom"?"grid":"none"; });
