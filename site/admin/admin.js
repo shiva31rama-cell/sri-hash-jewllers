@@ -4,10 +4,15 @@ const state = { page: "dashboard", admin: null, profile: null, products: [], ser
 const NAV = [
   ["dashboard","Overview","grid"],["bookings","Appointments","calendar"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["feedback","Feedback","message"],
-  ["gold","Gold desk","calculator"],["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
+  ["gold","Gold calculator","calculator"],["bills","Bill creation","file-text"],
+  ["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","bookings","products","feedback"];
-const MOBILE_MORE=["gallery","services","locations","gold","reviews","media","analytics","settings"];
+const MOBILE_MORE=["gallery","services","locations","gold","bills","reviews","media","analytics","settings"];
+function adminPageFromHash() {
+  const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
+  return NAV.some(item => item[0] === requested) ? requested : "dashboard";
+}
 const $ = (sel, scope = root) => scope.querySelector(sel);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[ch]);
 const moneyDate = value => value ? new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
@@ -146,10 +151,13 @@ async function enterApp() {
     renderAuth();
   }
 }
-function navigate(page) {
+function navigate(page, options = {}) {
   state.page = NAV.some(item => item[0] === page) ? page : "dashboard";
+  const nextHash = "#/" + state.page;
+  if (options.updateUrl !== false && location.hash !== nextHash) history.pushState({ adminPage: state.page }, "", nextHash);
   shell();
   renderPage();
+  window.scrollTo(0, 0);
 }
 function pageHeader(label, title, description, action = "") {
   return `<div class="page-head"><div><div class="eyebrow">${esc(label)}</div><h1>${esc(title)}</h1><p>${esc(description || "")}</p></div>${action}</div>`;
@@ -527,7 +535,43 @@ async function renderPage() {
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
     if(state.page==="feedback") { content.innerHTML=renderFeedback();$("#feedback-filter").addEventListener("change",refreshFeedback);$("#refresh-feedback").addEventListener("click",refreshFeedback);await refreshFeedback(); }
     if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
-    if(state.page==="gold") { content.innerHTML=await window.SriHashGoldDesk.render();window.SriHashGoldDesk.bind(); }
+    if(state.page==="gold" || state.page==="bills") {
+      content.innerHTML=await window.SriHashGoldDesk.render();
+      window.SriHashGoldDesk.bind();
+      const form=$("#gold-bill-form");
+      const heading=content.querySelector(".page-head");
+      if(state.page==="gold") {
+        if(heading) {
+          heading.querySelector("h1").textContent="Gold calculator";
+          heading.querySelector("p").textContent="Admin-only gold valuation workspace. Compare purity, weight, rate, making and wastage assumptions without creating a bill.";
+        }
+        content.querySelector(".editor-panel .panel-head h2").textContent="Gold calculation inputs";
+        if(form) {
+          ["customerName","customerPhone","itemName","huid","itemDescription","purityLabel","rateSourceNote"].forEach(name => {
+            const field=form.elements.namedItem(name);
+            if(field?.closest(".field")) field.closest(".field").hidden=true;
+          });
+          $("#gold-bill-photos")?.closest(".field")?.setAttribute("hidden","");
+          $(".gold-tax-panel")?.setAttribute("hidden","");
+          $("#gold-save-button")?.setAttribute("hidden","");
+          $("#gold-save-status")?.setAttribute("hidden","");
+          $(".gold-history-panel")?.setAttribute("hidden","");
+          $("#gold-bill-preview")?.setAttribute("hidden","");
+          form.addEventListener("submit", event => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }, true);
+        }
+      } else {
+        if(heading) {
+          heading.querySelector(".eyebrow").textContent="PRIVATE BILLING WORKSPACE";
+          heading.querySelector("h1").textContent="Create a bill";
+          heading.querySelector("p").textContent="Enter customer and jewellery details, verify the gold inputs, select a bill layout and preview the branded document before printing or saving it.";
+        }
+        content.querySelector(".editor-panel .panel-head h2").textContent="Customer, item and gold details";
+        content.querySelector(".gold-side")?.remove();
+      }
+    }
     if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
     if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
     if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }
@@ -542,7 +586,16 @@ async function logout() {
   state.admin=null;
   renderAuth("login","You have signed out.");
 }
+window.addEventListener("popstate", () => {
+  const page = adminPageFromHash();
+  if(page !== state.page) navigate(page, { updateUrl: false });
+});
+window.addEventListener("hashchange", () => {
+  const page = adminPageFromHash();
+  if(page !== state.page) navigate(page, { updateUrl: false });
+});
 document.addEventListener("DOMContentLoaded",async()=>{
+  state.page = adminPageFromHash();
   try { const session=await api("admin/session");state.admin=session.admin;await loadData();shell();renderPage(); }
   catch { renderAuth(); }
 });
