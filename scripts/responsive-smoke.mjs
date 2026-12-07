@@ -118,6 +118,7 @@ async function testCustomer(browser) {
   page.on("pageerror", error => errors.push(error.message));
   await attachApiFixtures(page);
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await page.locator("#mobile-quick-nav a[href='#collection']").click();
   await page.locator(".product-card-open").first().waitFor();
 
   await page.setViewportSize({ width: 390, height: 844 });
