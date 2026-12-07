@@ -227,6 +227,20 @@ async function testAdmin(browser) {
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
   assert.equal(await page.locator("#service-form").count(), 1);
 
+  await page.locator("#mobile-more-toggle").click();
+  await page.locator("#mobile-more-panel").getByRole("button", { name: "Gold calculator" }).click();
+  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Gold calculator");
+  assert.equal(await page.locator("#gold-bill-form input[name='customerName']").isVisible(), false);
+  assert.equal(await page.locator("#gold-save-button").isVisible(), false);
+
+  await page.locator("#mobile-more-toggle").click();
+  await page.locator("#mobile-more-panel").getByRole("button", { name: "Bill creation" }).click();
+  assert.equal(new URL(page.url()).hash, "#/bills");
+  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Create a bill");
+  assert.equal(await page.locator("#gold-bill-form input[name='customerName']").isVisible(), true);
+  assert.equal(await page.locator("#gold-bill-photos").isVisible(), true);
+  assert.equal(await page.locator("#gold-bill-template option").count(), 10);
+
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
