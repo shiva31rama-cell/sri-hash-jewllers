@@ -64,7 +64,7 @@ try {
   await customer.locator('#main-nav a[href="#booking"]').click();
   await customer.locator("#booking").waitFor({ state: "visible" });
   await customer.locator("#booking-service").waitFor();
-  assert.equal(new URL(customer.url()).hash, "#/booking", "Booking should open as an in-app feature route.");
+  assert.equal(new URL(customer.url()).hash, "#/booking", "Booking route mismatch. route=" + await customer.locator("body").getAttribute("data-customer-page") + "; errors=" + customerErrors.join(" | "));
 
   const bookingName = "Integration QA Customer";
   await customer.locator("#booking-form input[name='name']").fill(bookingName);
