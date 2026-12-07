@@ -494,7 +494,7 @@ async function init() {
   $("#booking-form").addEventListener("submit", submitBooking);
   $("#feedback-form").addEventListener("submit", submitFeedback);
   updateSavedFilter();
-  track("page_view", location.pathname);
+  track("page_view", "/" + activeCustomerRoute);
   try {
     const [profile, products, services, locations, gallery] = await Promise.all([
       api("public/profile"), api("public/products"), api("public/services"), api("public/locations"), api("public/gallery")
