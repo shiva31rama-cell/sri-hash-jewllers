@@ -127,6 +127,11 @@ async function testCustomer(browser) {
   assert.equal(await page.locator("#main-nav").evaluate(el => getComputedStyle(el).display), "flex");
   await page.locator("#main-nav a[href='#collection']").click();
   assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "false");
+  assert.equal(new URL(page.url()).hash, "#/designs");
+  await page.goBack();
+  assert.equal(new URL(page.url()).hash, "#/home");
+  assert.equal(await page.locator(".hero").isVisible(), true);
+  await page.locator("#main-nav a[href='#collection']").click();
 
   await page.locator(".save-design").first().click();
   assert.equal(await page.locator("#saved-count").textContent(), "1");
@@ -154,6 +159,9 @@ async function testCustomer(browser) {
   await page.locator("#design-dialog-close").click();
   assert.equal(await dialog.evaluate(el => el.open), false);
 
+  await page.locator("#mobile-quick-nav a[href='#gold-estimator']").click();
+  assert.equal(new URL(page.url()).hash, "#/gold");
+  assert.equal(await page.locator("#gold-estimator").isVisible(), true);
   assert.equal(await page.locator("details.advanced-fields").evaluate(el => el.open), false);
   await page.locator("details.advanced-fields > summary").click();
   assert.equal(await page.locator("details.advanced-fields").evaluate(el => el.open), true);
@@ -170,9 +178,13 @@ async function testCustomer(browser) {
       "Analytics consent banner must sit above, not over, the mobile navigation.");
   }
 
+  await page.locator("#mobile-quick-nav a[href='#home']").click();
+  assert.equal(new URL(page.url()).hash, "#/home");
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    if (width <= 740) await page.locator("#mobile-quick-nav a[href='#home']").click();
+    else await page.locator("#main-nav a[href='#home']").click();
     await page.evaluate(() => window.scrollTo(0, 0));
     const quickPanelDisplay = await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display);
     assert.equal(quickPanelDisplay === "none", width <= 740, "Mobile quick actions should be replaced by the bottom bar at " + width + "px.");
@@ -205,6 +217,12 @@ async function testAdmin(browser) {
     moreSheetBounds.y + moreSheetBounds.height <= adminNavBounds.y,
     "The admin More sheet must fit above the fixed mobile navigation.");
   await page.locator("#mobile-more-panel").getByRole("button", { name: "Services" }).click();
+  assert.equal(new URL(page.url()).hash, "#/services");
+  await page.goBack();
+  assert.equal(new URL(page.url()).hash, "#/dashboard");
+  assert.match((await page.locator("#page-content .page-head h1").textContent()).trim(), /Good to see you/i);
+  await page.goForward();
+  assert.equal(new URL(page.url()).hash, "#/services");
   assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Services");
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
   assert.equal(await page.locator("#service-form").count(), 1);
