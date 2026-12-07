@@ -6,23 +6,31 @@ A customer-facing jewellery website and private owner workspace for SRI HASH Jew
 
 ## Customer website
 
-- Responsive storefront and catalogue with category filters and design search.
-- Local saved-design shortlist for customers, stored only on the current device/browser.
-- Progressive disclosure for long reference information and optional enquiry fields, keeping the first mobile view focused.
+- Responsive storefront with a feature-based, same-tab navigation flow: Home, Designs, Gold value, Services, Booking, Brand promotion, Feedback and Visit.
+- Feature links open a dedicated view in the same application instead of scrolling through one long page. The URL hash records the active view, supports browser Back/Forward and can be used to open a view directly.
+- Brand promotion landing page with approved feature entry points; it does not invent discounts, stock claims or time-limited offers.
+- Responsive mobile quick navigation, saved-design shortlist, category filters and design search.
+- Progressive disclosure for long reference information and optional enquiry fields.
 - Business profile, services, service-area information and public gallery.
 - Gold-value estimator and educational purity information. A published rate is an owner-entered reference value, not a live market feed.
 - Appointment requests with a unique reference and a pending status until the owner confirms them.
-- Private website feedback form.
-- Direct contact options and optional first-party analytics enabled only after visitor consent.
-- Browsing and appointment/feedback enquiries do not require a customer account.
+- Private website feedback form, direct contact options and optional first-party analytics enabled only after visitor consent.
+- Customer browsing and enquiries are guest-accessible; a customer sign-in system is not implemented.
 
 Catalogue records are reference designs. They are not evidence of live stock, current price, weight, purity, hallmark status or availability. Use owner-approved descriptions and photographs before representing the catalogue as current inventory.
 
 ## Private owner workspace
 
-Open `/admin/`. The workspace includes overview/analytics, appointment management, catalogue, gallery, services, locations, customer feedback, business settings, a gold desk and optional Google review import.
+Open `/admin/`. The authenticated owner workspace has hash-based page navigation and browser Back/Forward support. Main sections include Overview, Appointments, Catalogue, Gallery, Services, Locations, Feedback, Google reviews, Media library, Reports and Business profile.
 
-All `/api/admin/*` routes require a valid owner session. Customer browsing and future customer sign-in must never grant owner privileges.
+The Gold Desk is separated into two focused routes:
+
+- **Gold calculator** — admin-only calculation workspace for weight, non-gold deductions, purity, rate basis, wastage and making-charge comparisons. It is not a customer quotation or purity certificate.
+- **Bill creation** — customer and item details, weight/purity/rate inputs, live calculation, up to six image selections, saved estimate/invoice history, ten branded bill layouts, Print / Save PDF and Save image (PNG when the browser can rasterise the preview, otherwise SVG).
+
+Photo selection and camera capture controls are present, but image files cannot be persisted or delivered until Cloudflare R2 is configured and the `MEDIA` binding is tested. A saved bill without uploaded media remains supported. The tax-invoice option remains restricted by the existing verified GST profile checks.
+
+All `/api/admin/*` routes require a valid owner session. Customer browsing remains guest-accessible and does not grant owner privileges.
 
 ## Architecture and current provider state
 
