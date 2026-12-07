@@ -537,6 +537,8 @@ async function renderPage() {
     if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
     if(state.page==="gold" || state.page==="bills") {
       content.innerHTML=await window.SriHashGoldDesk.render();
+      content.classList.toggle("bill-creator-view", state.page==="bills");
+      content.classList.toggle("gold-calculator-view", state.page==="gold");
       window.SriHashGoldDesk.bind();
       const form=$("#gold-bill-form");
       const heading=content.querySelector(".page-head");
