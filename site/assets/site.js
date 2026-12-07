@@ -460,7 +460,7 @@ function setupNavigation() {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
   });
-  $("a", nav).forEach(link => link.addEventListener("click", () => {
+  $$("a", nav).forEach(link => link.addEventListener("click", () => {
     nav.classList.remove("open");
     toggle?.setAttribute("aria-expanded", "false");
   }));
