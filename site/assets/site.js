@@ -421,7 +421,9 @@ function navigateCustomer(page, options = {}) {
   nav?.classList.remove("open");
   toggle?.setAttribute("aria-expanded", "false");
   toggle?.setAttribute("aria-label", "Open menu");
+  document.documentElement.style.scrollBehavior = "auto";
   window.scrollTo(0, 0);
+  requestAnimationFrame(() => document.documentElement.style.removeProperty("scroll-behavior"));
   if (visitorKey) track("page_view", "/" + route);
 }
 function setupCustomerRouting() {
