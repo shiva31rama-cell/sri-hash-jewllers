@@ -339,3 +339,6 @@ body[data-customer-page] main>.promotion-section{animation:customerPageEnter .24
   .promotion-grid{grid-template-columns:1fr}
   .promotion-card{min-height:145px}
 }
+
+/* Mobile quick navigation replaces the desktop hero shortcuts */
+@media(max-width:740px){.hero-quick-panel{display:none!important}}
