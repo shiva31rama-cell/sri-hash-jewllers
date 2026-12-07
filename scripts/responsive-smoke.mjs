@@ -131,7 +131,7 @@ async function testCustomer(browser) {
   await page.goBack();
   assert.equal(new URL(page.url()).hash, "#/home");
   assert.equal(await page.locator(".hero").isVisible(), true);
-  await page.locator("#main-nav a[href='#collection']").click();
+  await page.locator("#mobile-quick-nav a[href='#collection']").click();
 
   await page.locator(".save-design").first().click();
   assert.equal(await page.locator("#saved-count").textContent(), "1");
