@@ -600,6 +600,9 @@ window.addEventListener("hashchange", () => {
 });
 document.addEventListener("DOMContentLoaded",async()=>{
   state.page = adminPageFromHash();
+  if (location.hash !== "#/" + state.page) {
+    history.replaceState({ adminPage: state.page }, "", "#/" + state.page);
+  }
   try { const session=await api("admin/session");state.admin=session.admin;await loadData();shell();renderPage(); }
   catch { renderAuth(); }
 });
