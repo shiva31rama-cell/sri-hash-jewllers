@@ -394,7 +394,7 @@ const CUSTOMER_ROUTE_ALIASES = {
 };
 let activeCustomerRoute = "home";
 function routeForCustomerHash(value) {
-  const raw = String(value || "").replace(/^#/, "").replace(/^\\/+/, "");
+  const raw = String(value || "").replace(/^#/, "").replace(/^[/]+/, "");
   return CUSTOMER_ROUTE_ALIASES[raw] || (CUSTOMER_ROUTE_VIEWS[raw] ? raw : null);
 }
 function customerRouteFromLocation() {
